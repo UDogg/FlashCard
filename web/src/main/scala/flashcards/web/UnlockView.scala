@@ -16,7 +16,8 @@ object UnlockView:
     case Disk(name: String)
 
   def apply(): HtmlElement =
-    val tab        = Var(if LocalStore.index.nonEmpty then "open" else "open")
+    // first visit (no vault on this device yet): explain the passphrase and offer the demo
+    val tab        = Var(if LocalStore.index.nonEmpty || DesktopApi.isNative || DesktopApi.token.nonEmpty then "open" else "welcome")
     val repoFiles  = Var(List.empty[String])
     val selected   = Var(Option.empty[Source])
     val passphrase = Var("")
@@ -140,6 +141,35 @@ object UnlockView:
       p(cls := "muted small", "The demo vault's passphrase is ", code("flashcards-demo"), ".")
     )
 
+    def tryDemo(): Unit =
+      selected.set(Some(Source.Repo(DemoFile)))
+      passphrase.set(DemoPassphrase)
+      tab.set("open")
+      unlock()
+
+    val welcomePane = div(
+      cls := "welcome",
+      p("Your flashcards are ", strong("encrypted"), ", so FlashVault asks for a passphrase to open them. Only someone with the passphrase can read them: GitHub and this website only ever see scrambled data."),
+      p(cls := "muted small", "You don't have a vault yet. Pick one:"),
+      div(
+        cls := "welcome-choices",
+        button(
+          cls := "btn primary welcome-choice",
+          disabled <-- busy.signal.combineWith(repoFiles.signal).map { case (b, fs) => b || !fs.contains(DemoFile) },
+          strong(child.text <-- busy.signal.map(if _ then "Opening the demo…" else "Try the demo")),
+          small("Sample decks, no passphrase to type")
+        ).amend(onClick --> { _ => tryDemo() }),
+        button(
+          cls := "btn welcome-choice",
+          strong("Create my own vault"),
+          small("Choose a passphrase you'll remember"),
+          onClick --> { _ => tab.set("create") }
+        )
+      ),
+      child.maybe <-- error.signal.map(_.map(e => div(cls := "alert error", e))),
+      button(cls := "link small", "I already have a vault file…", onClick --> { _ => tab.set("open") })
+    )
+
     div(
       cls := "unlock",
       div(
@@ -152,8 +182,9 @@ object UnlockView:
           button(cls := "tab", cls("active") <-- tab.signal.map(_ == "create"), "Create new", onClick --> { _ => tab.set("create") })
         ),
         child <-- tab.signal.map {
-          case "create" => createPane()
-          case _        => openPane
+          case "create"  => createPane()
+          case "welcome" => welcomePane
+          case _         => openPane
         },
         child.maybe <-- DesktopApi.dataDir.signal.map(_.map(d => div(cls := "desktop-badge", if DesktopApi.isNative then "📱 Android app · vault files are saved in " else "🖥 Desktop app · vault files are saved in ", code(d)))),
         div(
@@ -164,6 +195,9 @@ object UnlockView:
         )
       )
     )
+
+  val DemoFile       = "demo.vault.json"
+  val DemoPassphrase = "flashcards-demo"
 
   private def sourceItem(heading: String, sub: String, active: Boolean, select: () => Unit, remove: Option[() => Unit] = None): HtmlElement =
     div(
