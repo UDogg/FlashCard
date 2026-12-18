@@ -38,6 +38,7 @@ object Palette:
       Item("Go to", "Browse cards", "/", () => Router.go(Page.Browse(""))),
       Item("Go to", "Outline editor (Org mode)", "", () => Router.go(Page.Outline("all"))),
       Item("Go to", "Mind map", "", () => Router.go(Page.MindMap("all"))),
+      Item("Go to", "Scratch editor (Vim / Emacs, Org mode)", "Ctrl+`", () => Scratch.show()),
       Item("Go to", "Statistics", "", () => Router.go(Page.Stats)),
       Item("Go to", "Import / Export", "", () => Router.go(Page.Data)),
       Item("Go to", "Sync with GitHub", "", () => Router.go(Page.Sync)),
@@ -67,7 +68,10 @@ object Palette:
         Item("Deck", s"Add card to ${d.name}", "", () => Editor.openNew(Some(d.id)))
       )
     }
-    nav ++ acts ++ decks
+    val notes = v.notes.filterNot(_.id == flashcards.core.ed.Ed.ScratchId).sortBy(_.title.toLowerCase).map { n =>
+      Item("Note", n.title, "", () => Scratch.openNote(n))
+    }
+    nav ++ acts ++ decks ++ notes
 
   def open(): Unit =
     val s       = App.current

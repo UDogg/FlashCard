@@ -52,12 +52,21 @@ final class Session(initial: Vault, private var vkey: WebCrypto.VaultKey, privat
       vault.set(after)
       scheduleSave()
 
+  /** Apply a change without an undo entry (note edits from the scratch editor, which has its own undo). */
+  def updateQuiet(f: Vault => Vault): Unit =
+    val after = f(now)
+    if after ne now then
+      vault.set(after)
+      scheduleSave()
+
   def undo(): Option[String] =
     undoStack match
       case (label, prev) :: rest =>
         undoStack = rest
         canUndo.set(rest.headOption.map(_._1))
-        vault.set(prev.copy(updatedAt = js.Date.now().toLong))
+        // notes are edited outside the undo stack: undoing a card change must not roll them back
+        val notes = if label.startsWith("note") then prev.notes else now.notes
+        vault.set(prev.copy(notes = notes, updatedAt = js.Date.now().toLong))
         scheduleSave()
         Some(label)
       case Nil => None

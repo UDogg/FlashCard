@@ -80,6 +80,7 @@ object HelpView:
     div(
       cls := "page prose",
       div(cls := "page-head", h1("Help")),
+      p("This page is the quick reference. The ", a(href := "https://github.com/UDogg/FlashCard/blob/main/docs/MANUAL.md", target := "_blank", rel := "noopener", "full user manual"), " covers every feature, every shortcut, how the app differs on web, desktop, Android and iPhone, and study tips."),
       div(
         cls := "grid2",
         sectionTag(
@@ -101,6 +102,7 @@ object HelpView:
                 "/" -> "search cards",
                 "Shift+L" -> "lock vault",
                 "Ctrl/⌘+K" -> "command palette: go anywhere, run anything, find any card",
+                "Ctrl+` or Alt+X" -> "scratch editor: Org-mode notes with Vim keys (SPC leader, C-z for Emacs keys) — SPC h inside lists every key",
                 "?" -> "this help",
                 "Outline: Tab / Shift+Tab" -> "demote / promote the heading under the caret",
                 "Outline: Alt+Enter, Ctrl+S" -> "new heading · apply the outline",
@@ -121,6 +123,12 @@ object HelpView:
           h3(cls := "mt", "Outline & mind map"),
           p("The ", a(href := Router.hash(Page.Outline("all")), "Outline"), " page shows a deck as Org-mode text: headings with children are decks, leaf headings are cards (heading = front, text = back). Write or paste many cards at once, reorganise decks by moving headings, and import or export ", code(".org"), " files (Emacs Org mode and org-drill files work)."),
           p("The ", a(href := Router.hash(Page.MindMap("all")), "Mind map"), " draws decks and cards as a tree around your vault, with ", code("[[links]]"), " as cross-links. Filled dots are cards you remember well, pale ones are fading, hollow ones are new."),
+          h3(cls := "mt", "Scratch editor"),
+          p("Press ", Ui.kbd("Ctrl+`"), " or ", Ui.kbd("Alt+X"), " anywhere (or choose Scratch notes in the menu) for a popup note taker. It behaves like a Vim-keys Emacs: normal and visual state are Vim with a Doom-style ",
+            code("SPC"), " leader, insert state types with Emacs keys, ", code("C-z"), " flips the buffer to Emacs keys and ", code("C-c v"), " turns Vim keys off everywhere. Buffers are Org mode: fold headings with ",
+            code("TAB"), ", cycle ", code("TODO"), " with ", code("C-c C-t"), ", tick checkboxes with ", code("C-c C-c"), ", align tables with ", code("TAB"), "."),
+          p("Notes are saved inside the encrypted vault and synced with it. ", code("SPC ,"), " (or ", code("C-x b"), ") also lists every deck as an ", code("*outline: Deck*"),
+            " buffer: edit cards as Org text and ", code(":w"), " to apply. ", code("SPC h"), " in the editor shows every key. Browsers keep Ctrl+W, Ctrl+N and Ctrl+T for themselves: use the arrow keys for C-n and M-x kill-region for C-w. Notes are saved before the page closes."),
           h3(cls := "mt", "Scheduling"),
           p("FlashVault uses the FSRS-4.5 memory model. Each card has a stability (days until recall drops to 90%) and a difficulty. Answering updates both and the next review is scheduled for when recall probability falls to your desired retention. Cards that lapse 8 times are tagged ", code("leech"), "."),
           h3(cls := "mt", "Security model"),

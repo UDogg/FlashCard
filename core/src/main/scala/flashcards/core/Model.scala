@@ -81,6 +81,15 @@ final case class ReviewLog(
     durationMs: Long = 0L
 ) derives ReadWriter
 
+/** A free-form Org-mode note written in the scratch editor. Encrypted with the rest of the vault. */
+final case class Note(
+    id: String,
+    title: String,
+    body: String = "",
+    createdAt: Long = 0L,
+    updatedAt: Long = 0L
+) derives ReadWriter
+
 final case class AuditEntry(at: Long, action: String, detail: String = "", device: String = "") derives ReadWriter
 
 /** Where the encrypted vault lives on GitHub (the token itself is never stored in the vault). */
@@ -120,6 +129,7 @@ final case class Vault(
     audit: List[AuditEntry] = Nil,
     settings: Settings = Settings(),
     deletedIds: List[String] = Nil,
+    notes: List[Note] = Nil,
     createdAt: Long = 0L,
     updatedAt: Long = 0L
 ) derives ReadWriter:
