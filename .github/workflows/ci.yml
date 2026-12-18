@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test (core JVM + JS, Java crypto, Java CLI, Scala.js web)
+        run: sbt -batch test
+      - name: Build CLI jar
+        run: sbt -batch cli/assembleJar
+      - name: Vaults in the repo are encrypted and well-formed
+        run: |
+          shopt -s nullglob
+          files=(vaults/*.vault.json)
+          if [ ${#files[@]} -gt 0 ]; then java -jar cli/target/flashcards-cli.jar check "${files[@]}"; fi
+          # nothing that looks like a decrypted export may be committed
+          if git ls-files | grep -E '\.(plain|decrypted)\.json$'; then echo "Plaintext export committed!"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flashcards-cli
+          path: cli/target/flashcards-cli.jar

@@ -1,0 +1,15 @@
+target/
+project/target/
+project/project/
+.bsp/
+.idea/
+.vscode/
+.metals/
+.bloop/
+*.class
+*.log
+site/
+.DS_Store
+# never commit decrypted exports
+*.plain.json
+*.decrypted.json
