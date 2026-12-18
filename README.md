@@ -1,7 +1,159 @@
-# Could not successfully make a FlashCard App using Java and Scala
-This app is a FlashCard App which I shall use for my own learning purposes  
-because a flashcard is a great memory reinforcement tool.
-I used Scala because I wanted to learn how to seamlessly integrate Java and Scala.
-The primary purpose of this project was to learn about the Java and Scala integration  
-which was acheived but due to Java discontinuing JavaFX  
-and version mismanagement this project could not be completed.
+# FlashVault — encrypted flashcards in Scala & Java
+
+A spaced-repetition flashcard app that runs entirely in the browser and keeps its data
+**encrypted in this repository**. It is written in **Scala 3** (shared core and a Scala.js web UI)
+and **Java** (crypto library and command-line tool). Both read and write the same vault files.
+
+> The project began as a ScalaFX desktop app that stalled on JavaFX packaging (see git history).
+> It keeps the original idea of mixing Java and Scala, the `Flashcard` model and the five original cards,
+> and moves to the web, where none of the JavaFX issues apply.
+
+**Live app:** `https://udogg.github.io/FlashCard/` (once GitHub Pages is enabled; see [Deploying](#deploying)).
+Open the bundled demo vault with the passphrase **`flashcards-demo`**.
+
+**Desktop app:** [releases/latest](https://github.com/UDogg/FlashCard/releases/latest). It is the same app
+in its own window, and it saves each vault as an encrypted `*.vault.json` file in `~/FlashVault`.
+See [Desktop app](#desktop-app).
+
+## Features
+
+| Area | What you get |
+|---|---|
+| **Security** | AES-256-GCM, with the key derived by PBKDF2-HMAC-SHA256 (600,000 iterations). Data is decrypted only in the browser or the CLI. The repo, the web server and GitHub only ever see ciphertext. Includes a strict CSP, auto-lock after inactivity, passphrase change with re-encryption, and a passphrase strength meter. |
+| **Scheduling** | FSRS-4.5 memory model with configurable desired retention, learning and relearning steps, and interval fuzz. Also: siblings buried until tomorrow, daily new/review limits per deck, a learn-ahead window, and leech detection. |
+| **Card types** | Basic; basic + reversed (each direction scheduled separately); cloze (`{{c1::answer::hint}}`, one card per deletion); type-in, with a character-level diff of your answer |
+| **Study modes** | Spaced review, type-the-answer, cram (no schedule changes) and multiple-choice quiz. Full keyboard control. Undo, edit, flag, bury and suspend from the study screen. |
+| **Organisation** | Nested decks (`Languages::Spanish`), tags, 4 flag colours, suspend/bury, deck colours and descriptions |
+| **Browser** | Query language (`deck:`, `tag:`, `is:due`, `flag:`, `kind:`, `created:`, `rated:`, `-negation`, `OR`, quoted phrases), sorting, pagination, and bulk move/tag/flag/suspend/reschedule/forget/delete/export, all undoable |
+| **Statistics** | 12-month review heatmap, 30-day due forecast, card states, interval distribution, answer buttons, true retention, average recall probability, streak. Table view for every chart. |
+| **Import/export** | CSV/TSV (Anki/Quizlet text exports, header detection, auto-created decks, duplicate skipping). Plaintext JSON backup. Encrypted vault download. Duplicate finder. |
+| **Sync** | Optional GitHub sync through the Contents API: every push is a commit of the encrypted file. Conflicts merge without data loss: the newest edit wins, deletions are kept, and review histories are combined. |
+| **Audit** | Every change is written to an audit log inside the vault (exportable), plus a full review history |
+| **App** | Installable PWA that works offline. Light/dark/system themes, responsive mobile layout, accessible controls, Markdown on cards (HTML-escaped, so it is XSS-safe). |
+| **GUI extras** | Command palette (Ctrl/⌘+K) for pages, actions, decks and card search. Focus mode. Daily-goal ring. Session progress bar and summary (time spent, seconds per card). Text-to-speech per deck language (key `t`). Images pasted or dropped into cards, downscaled and stored inside the encrypted vault. Adjustable text size. |
+| **Desktop** | One ~9 MB jar (or a self-contained app with a bundled JRE). It opens the web app in a chromeless window and saves vaults as encrypted files on disk, with rolling backups. |
+| **CLI (Java)** | `init`, `info`, `decks`, `list`, `add`, `import`, `export`, `decrypt`, `encrypt`, `passwd`, `verify`, `check`, `stats`, terminal `study`, `merge`, `serve`, `desktop` |
+
+## Architecture
+
+```
+core/     Scala 3, cross-compiled to JVM + JS: model, FSRS, study queue, query language,
+          stats, CSV, merge, Markdown, envelope codec       ← shared by browser and CLI
+crypto/   Java 17: AES-GCM/PBKDF2 VaultCrypto, envelope reader/writer (no dependencies)
+cli/      Java CLI (flashcards.cli.Main), desktop app (DesktopApp + LocalServer)
+          and a Scala facade (flashcards.jvm.Vaults) over core
+web/      Scala.js + Laminar single-page app; WebCrypto implementation of the same format
+vaults/   *.vault.json — the encrypted flashcards that live in the repo and ship with the site
+```
+
+The browser (`web/WebCrypto.scala`) and Java (`crypto/VaultCrypto.java`) implementations are
+byte-compatible. A test decrypts a Java-produced file on Node's WebCrypto, and the end-to-end run
+verified browser-written files with the Java CLI.
+
+### Vault file format
+
+```json
+{ "format": "flashvault", "version": 1,
+  "kdf":    { "name": "PBKDF2-SHA256", "iterations": 600000, "salt": "<16 bytes, base64>" },
+  "cipher": { "name": "AES-256-GCM", "iv": "<12 bytes, base64>" },
+  "ciphertext": "<base64 of ciphertext‖128-bit tag>",
+  "savedAt": "2026-12-18T08:00:00Z" }
+```
+
+The additional authenticated data (AAD) is `flashvault/v1`. The plaintext is the JSON-encoded `Vault`
+(decks, cards, schedules, review log, audit log and settings). Nothing about the content is visible
+without the passphrase, not even the vault's name.
+
+## Getting started
+
+Requirements: JDK 17+, [sbt](https://www.scala-sbt.org/download), and Node 18+ (only for running Scala.js tests).
+
+```bash
+sbt test                 # 72 tests: core (JVM + JS), Java crypto, CLI + desktop server, browser crypto
+sbt web/buildSite        # optimised static site in ./site (includes vaults/*.vault.json)
+sbt cli/assembleJar      # CLI + desktop app (bundles the site): cli/target/flashcards-cli.jar
+java -jar cli/target/flashcards-cli.jar                                # desktop app
+java -jar cli/target/flashcards-cli.jar serve --dir site --port 8080   # http://localhost:8080
+```
+
+For development, `sbt ~web/devSite` rebuilds quickly on every change.
+
+### Keeping your own flashcards in the repo
+
+**From the web app:** choose **Create new** and pick a strong passphrase. Then open **Sync**, enter this
+repository and a path such as `vaults/mine.vault.json`, and paste a
+[fine-grained token](https://github.com/settings/personal-access-tokens/new) that has *Contents: read & write*
+on this repo only. **Push** commits the encrypted file. The token is stored only in your browser,
+encrypted with your vault key.
+
+**From the terminal:**
+
+```bash
+alias flashcards='java -jar cli/target/flashcards-cli.jar'
+flashcards init vaults/mine.vault.json --name "My cards"
+flashcards import vaults/mine.vault.json words.csv --deck "Languages::Spanish"
+flashcards add vaults/mine.vault.json --deck Geo --front "Capital of Peru?" --back Lima --tags south-america
+flashcards study vaults/mine.vault.json
+git add vaults/mine.vault.json && git commit -m "Add cards" && git push
+```
+
+The CLI reads the passphrase from `$FLASHVAULT_PASSPHRASE` if it is set, otherwise it prompts.
+`check` validates envelopes without a passphrase, and CI runs it on every vault in the repo.
+CI also fails the build if a `*.plain.json` or `*.decrypted.json` export is ever committed.
+
+## Desktop app
+
+`java -jar flashvault.jar` (Java 21+), or the self-contained `FlashVault` app from the release, starts:
+
+1. A local server bound to `127.0.0.1` on a free port. It serves the bundled web app and a small storage API.
+2. A chromeless window: Chrome, Edge, Brave or Chromium in `--app` mode with a private profile. If none is
+   installed, your default browser opens instead.
+3. A small control window and a tray icon with *Open*, *Show vault files*, *Change folder…* and *Quit*.
+
+Vaults are files in `~/FlashVault` (override with `--data DIR` or `$FLASHVAULT_HOME`). They use exactly
+the same encrypted envelope as the web app and the repository. Encryption and decryption still happen
+in the app's WebCrypto code, so the server only ever receives ciphertext. Every save goes to disk
+atomically, and the 10 previous versions are kept in `.backups/`. The storage API:
+
+- requires a random per-launch token;
+- rejects requests whose `Host` is not loopback, which blocks DNS rebinding;
+- allows only `name.vault.json` file names;
+- refuses to write anything that is not a well-formed encrypted envelope.
+
+```bash
+java -jar flashvault.jar desktop --data ~/Dropbox/FlashVault   # keep vault files in a synced folder
+java -jar flashvault.jar desktop --no-window --no-open         # headless: prints the URL to open
+```
+
+## Deploying and automation
+
+| Workflow | Runs | What it does |
+|---|---|---|
+| `ci.yml` | every push and PR, weekly | `sbt test`, builds site + jar, checks committed vaults are encrypted, smoke-tests the desktop server |
+| `pages.yml` | push to `main`, twice a month, manual | tests, builds the optimised site, deploys to GitHub Pages |
+| `release.yml` | push to `main`, `v*` tags, manual | builds `flashvault.jar` and jpackage apps for Linux, Windows and macOS, publishes the rolling **desktop-latest** release (and a versioned release for tags) |
+| Dependabot | weekly | updates GitHub Actions versions |
+| `scala-steward.yml` | weekly, manual | updates Scala/Java libraries, sbt and plugins, then starts CI on its branches |
+| `automerge.yml` | after CI | when CI passes on a Dependabot or Scala Steward branch, squash-merges the PR, then redeploys Pages and the desktop release |
+
+Updates get merged and redeployed without anyone touching the repository. Their commits also count as
+activity, so GitHub does not pause the scheduled workflows.
+
+One-time repository settings:
+
+1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+2. **Settings → Actions → General → Workflow permissions:** tick *Allow GitHub Actions to create and approve
+   pull requests*. Scala Steward needs this to open PRs with the built-in token. Optionally, add a PAT as
+   the secret `STEWARD_TOKEN` instead.
+3. If `main` has branch protection, let GitHub Actions merge to it, or require the `test` check.
+
+The site is static, so the `site/` folder can also go to Netlify, Cloudflare Pages, S3 or any web server.
+
+## Security notes
+
+- There is **no passphrase recovery**. A vault in a public repository is only as strong as its passphrase,
+  so use 4 or more random words. The app and the CLI both refuse weak passphrases.
+- The demo vault's passphrase is public on purpose. Don't put real cards in it.
+- Card Markdown is HTML-escaped before rendering. Links and images must be `http(s)`. The CSP allows
+  network calls only to this site and `api.github.com`.
+- Plaintext exports (CSV/JSON) are offered with warnings and are git-ignored by name.

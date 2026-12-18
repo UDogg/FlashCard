@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FlashVault — encrypted flashcards</title>
+  <meta name="description" content="Encrypted spaced-repetition flashcards built with Scala.js and Java. Your cards are decrypted only in your browser.">
+  <meta name="theme-color" content="#5b6cff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <div class="boot">
+      <div class="brand big"><span class="logo">▦</span> FlashVault</div>
+      <p class="muted">Loading…</p>
+      <noscript><p>FlashVault needs JavaScript: cards are decrypted locally in your browser.</p></noscript>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
