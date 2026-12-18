@@ -22,15 +22,15 @@ jobs:
   jar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: sbt
       - uses: sbt/setup-sbt@v1
       - run: sbt -batch cli/assembleJar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: jar
           path: cli/target/flashcards-cli.jar
@@ -52,11 +52,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: jar
           path: input
@@ -76,7 +76,7 @@ jobs:
             windows) 7z a -tzip ../FlashVault-windows-x64.zip FlashVault > /dev/null ;;
             macos)   ditto -c -k --keepParent FlashVault.app ../FlashVault-macos-arm64.zip ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.name }}
           path: FlashVault-*
@@ -89,7 +89,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
