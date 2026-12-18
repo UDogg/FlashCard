@@ -62,5 +62,6 @@ object App:
 
   private def registerServiceWorker(): Unit =
     val nav = dom.window.navigator.asInstanceOf[js.Dynamic]
-    if !js.isUndefined(nav.serviceWorker) && dom.window.location.protocol == "https:" then
+    // the Android app serves files from its APK, so it needs no offline cache
+    if !js.isUndefined(nav.serviceWorker) && dom.window.location.protocol == "https:" && !DesktopApi.isNative then
       nav.serviceWorker.register("sw.js").`catch`((_: js.Any) => ())

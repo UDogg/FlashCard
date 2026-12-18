@@ -155,7 +155,7 @@ object UnlockView:
           case "create" => createPane()
           case _        => openPane
         },
-        child.maybe <-- DesktopApi.dataDir.signal.map(_.map(d => div(cls := "desktop-badge", "🖥 Desktop app · vault files are saved in ", code(d)))),
+        child.maybe <-- DesktopApi.dataDir.signal.map(_.map(d => div(cls := "desktop-badge", if DesktopApi.isNative then "📱 Android app · vault files are saved in " else "🖥 Desktop app · vault files are saved in ", code(d)))),
         div(
           cls := "unlock-foot",
           Ui.icon("lock"),

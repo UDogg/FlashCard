@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vault files are already encrypted, so Android backup may include them. -->
+<full-backup-content>
+    <include domain="file" path="vaults/" />
+</full-backup-content>
