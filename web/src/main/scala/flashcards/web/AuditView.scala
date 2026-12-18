@@ -94,24 +94,33 @@ object HelpView:
                 "u  or  Ctrl+Z" -> "undo last answer / change",
                 "e" -> "edit current card",
                 "f" -> "cycle flag",
+                "t" -> "read the card aloud",
                 "s / b" -> "suspend / bury current card",
                 "Esc" -> "leave study, close dialogs",
                 "n" -> "new card",
                 "/" -> "search cards",
                 "Shift+L" -> "lock vault",
-                "?" -> "this help"
+                "Ctrl/⌘+K" -> "command palette: go anywhere, run anything, find any card",
+                "?" -> "this help",
+                "Outline: Tab / Shift+Tab" -> "demote / promote the heading under the caret",
+                "Outline: Alt+Enter, Ctrl+S" -> "new heading · apply the outline",
+                "Mind map: + − 0" -> "zoom in / out / fit (drag to pan)"
               ).map { case (k, d) => tr(td(Ui.kbd(k)), td(d)) }
             )
           ),
           h3(cls := "mt", "Card formatting"),
           p("Cards support a safe Markdown subset: ", code("**bold**"), " ", code("*italic*"), " ", code("`code`"), " ", code("~~strike~~"), " ", code("==highlight=="),
-            ", lists, ", code("> quotes"), ", fenced code blocks, ", code("[links](https://…)"), " and ", code("![images](https://…)"), "."),
+            ", lists, ", code("> quotes"), ", fenced code blocks, ", code("[links](https://…)"), " and ", code("![images](https://…)"), ". Paste or drop an image into the editor to embed it (encrypted with the card)."),
+          p("Link cards like a wiki: ", code("[[Photosynthesis]]"), " or ", code("[[Photosynthesis|label]]"), " points to the card with that front (or a deck with that name). Links show up as dashed lines in the mind map."),
           p("Cloze deletions: ", code("{{c1::Paris}} is the capital of {{c2::France::country}}"), " creates two cards; the text after the second ", code("::"), " is a hint.")
         ),
         sectionTag(
           cls := "panel",
           h3("Search syntax"),
           querySyntax,
+          h3(cls := "mt", "Outline & mind map"),
+          p("The ", a(href := Router.hash(Page.Outline("all")), "Outline"), " page shows a deck as Org-mode text: headings with children are decks, leaf headings are cards (heading = front, text = back). Write or paste many cards at once, reorganise decks by moving headings, and import or export ", code(".org"), " files (Emacs Org mode and org-drill files work)."),
+          p("The ", a(href := Router.hash(Page.MindMap("all")), "Mind map"), " draws decks and cards as a tree around your vault, with ", code("[[links]]"), " as cross-links. Filled dots are cards you remember well, pale ones are fading, hollow ones are new."),
           h3(cls := "mt", "Scheduling"),
           p("FlashVault uses the FSRS-4.5 memory model. Each card has a stability (days until recall drops to 90%) and a difficulty. Answering updates both and the next review is scheduled for when recall probability falls to your desired retention. Cards that lapse 8 times are tagged ", code("leech"), "."),
           h3(cls := "mt", "Security model"),

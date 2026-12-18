@@ -28,6 +28,7 @@ object Markup:
   private val CodeSpan = "`([^`]+)`".r
   private val Image    = """!\[([^\]]*)\]\((https?://[^\s)]+|data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)""".r
   private val Link     = """\[([^\]]+)\]\((https?://[^\s)]+)\)""".r
+  private val Wiki     = """\[\[([^\[\]|]{1,200})(?:\|([^\[\]]{1,200}))?\]\]""".r
   private val Bold     = """\*\*(.+?)\*\*""".r
   private val Italic   = """(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])""".r
   private val Under    = """(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])""".r
@@ -40,6 +41,11 @@ object Markup:
     // protect code spans from further formatting
     val codes = scala.collection.mutable.ArrayBuffer.empty[String]
     var t = CodeSpan.replaceAllIn(escaped, m => { codes += m.group(1); q(s"\uE010${codes.length - 1}\uE011") })
+    t = Wiki.replaceAllIn(t, m => {
+      val target = m.group(1).trim
+      val label  = Option(m.group(2)).map(_.trim).filter(_.nonEmpty).getOrElse(target)
+      q(s"""<a class="wikilink" href="#/browse?q=${urlEncode("\"" + unescape(target) + "\"")}">$label</a>""")
+    })
     t = Image.replaceAllIn(t, m => q(s"""<img alt="${m.group(1)}" src="${m.group(2)}" loading="lazy">"""))
     t = Link.replaceAllIn(t, m => q(s"""<a href="${m.group(2)}" target="_blank" rel="noopener noreferrer">${m.group(1)}</a>"""))
     t = Bold.replaceAllIn(t, m => q(s"<strong>${m.group(1)}</strong>"))
@@ -96,8 +102,19 @@ object Markup:
     flushPara(); closeList()
     out.toString
 
+  private def unescape(s: String): String =
+    s.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+  /** Percent-encoding (UTF-8) of everything but unreserved characters; safe inside an attribute. */
+  def urlEncode(s: String): String =
+    s.getBytes("UTF-8").map { b =>
+      val c = (b & 0xff).toChar
+      if c.isLetterOrDigit && c < 128 || "-_.~".contains(c) then c.toString else f"%%${b & 0xff}%02X"
+    }.mkString
+
   /** Plain text for list views / search snippets. */
   def toPlain(src: String, maxLen: Int = 120): String =
     val noCloze = """\{\{c\d+::(.*?)(?:::.*?)?\}\}""".r.replaceAllIn(src, m => q(m.group(1)))
-    val flat    = noCloze.replaceAll("""[*_~`#>=]+""", "").replaceAll("""!?\[([^\]]*)\]\([^)]*\)""", "$1").replaceAll("\\s+", " ").trim
+    val noWiki  = Wiki.replaceAllIn(noCloze, m => q(Option(m.group(2)).getOrElse(m.group(1)).trim))
+    val flat    = noWiki.replaceAll("""[*_~`#>=]+""", "").replaceAll("""!?\[([^\]]*)\]\([^)]*\)""", "$1").replaceAll("\\s+", " ").trim
     if flat.length <= maxLen then flat else flat.take(maxLen - 1) + "…"

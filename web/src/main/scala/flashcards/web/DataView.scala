@@ -96,6 +96,10 @@ object DataView:
             button(cls := "btn", "⬇ Cards as TSV (Anki-compatible)", onClick --> { _ =>
               Ui.download(s"${Ui.slug(s.now.name)}.tsv", Csv.exportCards(s.now, s.now.cards, '\t'), "text/tab-separated-values"); Toasts.info("TSV export is NOT encrypted")
             }),
+            button(cls := "btn", "⬇ Outline as Org mode (.org)", onClick --> { _ =>
+              Ui.download(s"${Ui.slug(s.now.name)}.org", Outline.render(s.now, Set.empty), "text/plain"); Toasts.info("The .org export is NOT encrypted")
+            }),
+            a(cls := "small", href := Router.hash(Page.Outline("all")), "Import an .org file in the Outline editor →"),
             button(cls := "btn", "⬇ Full backup as plaintext JSON", onClick --> { _ =>
               Modal.confirm("Export unencrypted?", "The JSON file contains all cards and history in plain text. Don't commit it or share it.", "Export") {
                 Ui.download(s"${Ui.slug(s.now.name)}.plain.json", Codec.vaultToJson(s.now, pretty = true), "application/json")
