@@ -38,7 +38,11 @@ object Shell:
       documentEvents(_.onKeyDown) --> { (e: dom.KeyboardEvent) =>
         val tag    = e.target.asInstanceOf[dom.Element].tagName
         val typing = tag == "INPUT" || tag == "TEXTAREA" || tag == "SELECT"
-        if (e.ctrlKey || e.metaKey) && e.key.toLowerCase == "k" then
+        if (e.ctrlKey && e.code == "Backquote") || (e.altKey && !e.ctrlKey && !e.metaKey && e.code == "KeyX" && !Scratch.open.now()) then
+          e.preventDefault()
+          Modal.close()
+          Scratch.toggle()
+        else if (e.ctrlKey || e.metaKey) && e.key.toLowerCase == "k" then
           e.preventDefault()
           if Modal.isOpen then Modal.close() else Palette.open()
         else if e.key == "Escape" && Modal.isOpen then Modal.close()
@@ -64,6 +68,7 @@ object Shell:
         saveIndicator(s),
         syncIndicator(s),
         button(cls := "btn small primary nowrap", "+ Card", title := "New card (n)", onClick --> { _ => Editor.openNew(None) }),
+        button(cls := "icon scratch-btn", title := "Scratch editor: notes with Vim/Emacs keys and Org mode (Ctrl+` or Alt+X)", "✎", onClick --> { _ => Scratch.toggle() }),
         button(cls := "btn small ghost palette-btn", title := "Command palette (Ctrl+K)", "⌘K", onClick --> { _ => Palette.open() }),
         button(cls := "icon", title := "Toggle theme", "◐", onClick --> { _ => cycleTheme(s) }),
         button(cls := "icon focus-btn", title := "Focus mode (Esc to leave)", "⛶", onClick --> { _ => App.focus.update(!_) }),
@@ -84,6 +89,14 @@ object Shell:
               span(label)
             )
           },
+          a(
+            cls := "nav-item",
+            href := "#",
+            title := "Ctrl+` or Alt+X",
+            onClick.preventDefault --> { _ => navOpen.set(false); Scratch.show() },
+            Ui.icon("note"),
+            span("Scratch notes")
+          ),
           div(cls := "nav-foot", small(cls := "muted", child.text <-- s.vault.signal.map(v => s"${v.cards.size} cards · ${v.decks.size} decks")))
         ),
         mainTag(

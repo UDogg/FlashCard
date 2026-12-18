@@ -5,6 +5,7 @@ package flashcards.core
  * The result is commutative and idempotent:
  *  - decks/cards: union by id, newest `updatedAt` (or `createdAt` for decks) wins
  *  - deletions are tombstoned in `deletedIds` and win over edits
+ *  - notes: union by id, newest `updatedAt` wins
  *  - review logs and audit entries: union, de-duplicated
  *  - settings: taken from the copy with the newest `updatedAt`
  */
@@ -29,6 +30,14 @@ object Merge:
       .toList
       .sortBy(d => (d.createdAt, d.id))
 
+    val notes = (a.notes ++ b.notes)
+      .groupBy(_.id)
+      .values
+      .map(_.maxBy(n => (n.updatedAt, n.body.length, n.body)))
+      .filterNot(n => del.contains(n.id))
+      .toList
+      .sortBy(n => (n.createdAt, n.id))
+
     val reviews = (a.reviews ++ b.reviews).distinctBy(r => (r.cardId, r.variant, r.at, r.rating)).filterNot(r => del.contains(r.cardId)).sortBy(_.at)
     val audit   = VaultOps.trimAudit((a.audit ++ b.audit).distinct.sortBy(_.at))
     val newer   = if a.updatedAt >= b.updatedAt then a else b
@@ -36,6 +45,7 @@ object Merge:
     newer.copy(
       decks = decks,
       cards = cards,
+      notes = notes,
       reviews = reviews,
       audit = audit,
       deletedIds = deleted,

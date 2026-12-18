@@ -15,6 +15,8 @@ object App:
   def current: Session = session.now().getOrElse(throw new IllegalStateException("locked"))
 
   def lock(reason: String = ""): Unit =
+    Scratch.flush()
+    Scratch.reset()
     session.now().foreach { s =>
       s.saveNow()
       s.wipe()
@@ -55,6 +57,7 @@ object App:
           case true  => Shell()
         },
         Modal.view,
+        Scratch.view,
         Toasts.view,
         Tooltip.view
       )
