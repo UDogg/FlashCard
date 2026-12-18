@@ -1,17 +1,34 @@
+import javax.inject.Inject
+
 
 plugins {
     id("com.android.application")
 }
 
-// The web app is built by sbt (`sbt web/buildSite` → ../site) and shipped inside the APK.
-val siteDir = rootProject.layout.projectDirectory.dir("../site")
-val webAssets = layout.buildDirectory.dir("generated/webassets")
-val copyWebApp by tasks.registering(Sync::class) {
-    from(siteDir)
-    into(webAssets.map { it.dir("site") })
-    doFirst {
-        check(siteDir.file("index.html").asFile.exists()) { "Build the web app first: sbt web/buildSite" }
+// The web app is built by sbt (`sbt web/buildSite` → ../site) and shipped inside the APK
+// as generated assets under site/, registered through the Variant API below.
+abstract class CopyWebApp : DefaultTask() {
+    @get:InputDirectory
+    abstract val siteDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        check(siteDir.file("index.html").get().asFile.exists()) { "Build the web app first: sbt web/buildSite" }
+        fs.sync {
+            from(siteDir)
+            into(outputDir.dir("site"))
+        }
     }
+}
+
+val copyWebApp = tasks.register<CopyWebApp>("copyWebApp") {
+    siteDir.set(rootProject.layout.projectDirectory.dir("../site"))
 }
 
 // Release signing comes from environment variables (set from repository secrets in CI).
@@ -57,7 +74,6 @@ android {
     sourceSets["main"].apply {
         // reuse the Java envelope reader so the app accepts exactly what desktop and CLI accept
         java.srcDir("../../crypto/src/main/java")
-        assets.srcDir(webAssets)
     }
 
     lint {
@@ -66,11 +82,15 @@ android {
     }
 }
 
-tasks.named("preBuild") { dependsOn(copyWebApp) }
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyWebApp, CopyWebApp::outputDir)
+    }
+}
 
 dependencies {
     // keep kotlin-stdlib, -jdk7 and -jdk8 (pulled in by AndroidX) on one version
-    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:2.5.0"))
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core:1.13.1")
