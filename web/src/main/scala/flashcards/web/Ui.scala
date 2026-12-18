@@ -180,6 +180,9 @@ object Ui:
   def pct(d: Double): String = f"${d * 100}%.1f%%"
 
   def download(filename: String, content: String, mime: String): Unit =
+    if !DesktopApi.saveFile(filename, mime, content) then browserDownload(filename, content, mime)
+
+  private def browserDownload(filename: String, content: String, mime: String): Unit =
     val blob = new dom.Blob(js.Array(content), new dom.BlobPropertyBag { `type` = mime })
     val url  = dom.URL.createObjectURL(blob)
     val a    = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]

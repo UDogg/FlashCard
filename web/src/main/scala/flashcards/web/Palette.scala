@@ -53,7 +53,7 @@ object Palette:
       Item("Action", "Push to GitHub", "", () => s.push().onComplete { case Success(_) => Toasts.success("Pushed"); case Failure(e) => Toasts.error(e.getMessage) }),
       Item("Action", "Pull from GitHub", "", () => s.pull().onComplete { case Success(_) => Toasts.success("Pulled"); case Failure(e) => Toasts.error(e.getMessage) }),
       Item("Action", "Lock vault", "Shift+L", () => App.lock("Vault locked"))
-    ) ++ (if DesktopApi.enabled then List(Item("Action", "Show vault files on this computer", "", () => DesktopApi.reveal())) else Nil)
+    ) ++ (if DesktopApi.enabled then List(Item("Action", if DesktopApi.isNative then "Share vault files" else "Show vault files on this computer", "", () => DesktopApi.reveal())) else Nil)
     val decks = v.decks.sortBy(_.name).flatMap { d =>
       List(
         Item("Study", s"Study ${d.name}", "", () => Router.go(Page.Study(d.id, "review"))),

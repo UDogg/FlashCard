@@ -1,4 +1,4 @@
-# Dependabot keeps the GitHub Actions used by the workflows current.
+# Dependabot keeps the GitHub Actions and the Android build (Gradle) current.
 # (Dependabot has no sbt support; Scala/Java libraries and sbt plugins are
 #  updated by Scala Steward — see workflows/scala-steward.yml.)
 # Passing update PRs are merged automatically by workflows/automerge.yml.
@@ -15,3 +15,16 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "deps(actions)"
+
+  # Android Gradle plugin, AndroidX libraries and the Gradle wrapper
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      android:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(android)"

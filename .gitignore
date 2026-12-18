@@ -13,3 +13,11 @@ site/
 # never commit decrypted exports
 *.plain.json
 *.decrypted.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks

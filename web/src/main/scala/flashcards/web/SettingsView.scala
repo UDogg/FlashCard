@@ -119,9 +119,9 @@ object SettingsView:
       child <-- s.desktopFile.signal.combineWith(DesktopApi.dataDir.signal).map {
         case (Some(f), dir) =>
           div(
-            p(cls := "small", "Desktop app: this vault is saved as an encrypted file on disk."),
+            p(cls := "small", if DesktopApi.isNative then "Android app: this vault is saved as an encrypted file in the app's private storage." else "Desktop app: this vault is saved as an encrypted file on disk."),
             p(cls := "small mono", dir.map(d => s"$d/$f").getOrElse(f)),
-            button(cls := "btn small", "Show vault files", onClick --> { _ => DesktopApi.reveal() })
+            button(cls := "btn small", DesktopApi.revealLabel, onClick --> { _ => DesktopApi.reveal() })
           )
         case (None, _) =>
           div(

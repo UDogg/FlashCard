@@ -11,9 +11,9 @@ and **Java** (crypto library and command-line tool). Both read and write the sam
 **Live app:** `https://udogg.github.io/FlashCard/` (once GitHub Pages is enabled; see [Deploying](#deploying)).
 Open the bundled demo vault with the passphrase **`flashcards-demo`**.
 
-**Desktop app:** [releases/latest](https://github.com/UDogg/FlashCard/releases/latest). It is the same app
-in its own window, and it saves each vault as an encrypted `*.vault.json` file in `~/FlashVault`.
-See [Desktop app](#desktop-app).
+**Apps:** [releases/latest](https://github.com/UDogg/FlashCard/releases/latest) has Linux tarballs (x64, arm64),
+a Windows zip, macOS dmgs (Apple silicon, Intel), an Android APK and a plain `flashvault.jar`. Each is the same app,
+saving vaults as encrypted `*.vault.json` files. See [Desktop app](#desktop-app) and [Android app](#android-app).
 
 ## Features
 
@@ -125,14 +125,41 @@ java -jar flashvault.jar desktop --data ~/Dropbox/FlashVault   # keep vault file
 java -jar flashvault.jar desktop --no-window --no-open         # headless: prints the URL to open
 ```
 
+## Android app
+
+`android/` is a small Java app (no frameworks besides AndroidX WebKit/Core) that ships the built
+web app inside the APK. It serves it through `WebViewAssetLoader` on a secure `https://` origin, so
+WebCrypto works exactly as in a browser. Vaults are stored by `NativeBridge.java`, which the web app
+uses instead of the desktop app's loopback API. Like the desktop server, the bridge:
+
+- keeps vaults as encrypted files in the app's private storage, written atomically, with 10 backups;
+- accepts only well-formed encrypted envelopes, checked by the shared Java code in `crypto/`.
+
+**Share vault files** sends them to Drive, email or a computer. Exports and backups open the system
+"save as" dialog. Links to other sites open in the browser.
+
+```bash
+sbt web/buildSite && (cd android && ./gradlew assembleRelease)   # needs the Android SDK
+```
+
+**Signing.** Android only installs an update over an existing app when both are signed with the same
+key. Create a key once and add it as repository secrets. Until then, each release APK is signed with a
+throwaway key, and moving to a newer build means exporting your vaults and reinstalling.
+
+```bash
+keytool -genkeypair -v -keystore flashvault.jks -alias flashvault -keyalg RSA -keysize 4096 -validity 36500
+base64 -w0 flashvault.jks   # → secret ANDROID_KEYSTORE_BASE64
+# plus secrets ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (flashvault), ANDROID_KEY_PASSWORD
+```
+
 ## Deploying and automation
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| `ci.yml` | every push and PR, weekly | `sbt test`, builds site + jar, checks committed vaults are encrypted, smoke-tests the desktop server |
+| `ci.yml` | every push and PR, weekly | `sbt test`, builds site + jar, checks committed vaults are encrypted, smoke-tests the desktop server, builds and lints the Android APK |
 | `pages.yml` | push to `main`, twice a month, manual | tests, builds the optimised site, deploys to GitHub Pages |
-| `release.yml` | push to `main`, `v*` tags, manual | builds `flashvault.jar` and jpackage apps for Linux, Windows and macOS, publishes the rolling **desktop-latest** release (and a versioned release for tags) |
-| Dependabot | weekly | updates GitHub Actions versions |
+| `release.yml` | push to `main`, `v*` tags, manual | builds Linux tarballs (x64, arm64), a Windows zip, macOS dmgs (arm64, x64), the Android APK and `flashvault.jar`, and publishes them to the rolling **latest-build** release (plus a versioned release for tags) |
+| Dependabot | weekly | updates GitHub Actions, the Android Gradle plugin, AndroidX and the Gradle wrapper |
 | `scala-steward.yml` | weekly, manual | updates Scala/Java libraries, sbt and plugins, then starts CI on its branches |
 | `automerge.yml` | after CI | when CI passes on a Dependabot or Scala Steward branch, squash-merges the PR, then redeploys Pages and the desktop release |
 

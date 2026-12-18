@@ -17,6 +17,27 @@ import scala.scalajs.js
 object DesktopApi:
   final case class FileInfo(name: String, size: Double, modified: Double)
 
+  /**
+   * In the Android app the same storage is offered by a JavaScript bridge (`FlashVaultNative`,
+   * see `android/…/NativeBridge.java`) instead of the loopback HTTP API.
+   */
+  private val native: Option[js.Dynamic] =
+    val n = dom.window.asInstanceOf[js.Dynamic].FlashVaultNative
+    Option.when(!js.isUndefined(n) && n != null)(n)
+  def isNative: Boolean = native.isDefined
+
+  /** "desktop" or "android" once the storage answered. */
+  val platform: Var[String] = Var("")
+
+  private def nativeCall[A](f: js.Dynamic => A): Future[A] =
+    Future.fromTry(scala.util.Try(f(native.get)))
+
+  /** Hand a file to the user: share/save sheet on Android, a download elsewhere. Returns false if not native. */
+  def saveFile(filename: String, mime: String, content: String): Boolean =
+    native.exists { n => n.saveFile(filename, mime, content); true }
+
+  def revealLabel: String = if isNative then "Share vault files" else "Show vault files"
+
   private val TokenKey = "flashvault.desktop.token"
 
   /** The per-launch token, handed over in `?desktop=…` and then kept only for this tab. */
@@ -47,29 +68,49 @@ object DesktopApi:
     dom.fetch(path, init).toFuture
 
   def probe(): Future[Option[String]] =
-    if token.isEmpty then Future.successful(None)
+    if isNative then
+      nativeCall { n =>
+        val info = js.JSON.parse(n.info().asInstanceOf[String])
+        platform.set(info.platform.asInstanceOf[String])
+        Option(info.dataDir.asInstanceOf[String])
+      }.recover { case _ => None }.map { d => dataDir.set(d); d }
+    else if token.isEmpty then Future.successful(None)
     else
       call(HttpMethod.GET, "api/info").flatMap { r =>
         if r.ok then r.json().toFuture.map(j => Option(j.asInstanceOf[js.Dynamic].dataDir.asInstanceOf[String]))
         else Future.successful(None)
-      }.recover { case _ => None }.map { d => dataDir.set(d); d }
+      }.recover { case _ => None }.map { d => if d.nonEmpty then platform.set("desktop"); dataDir.set(d); d }
 
   def list(): Future[List[FileInfo]] =
-    call(HttpMethod.GET, "api/vaults").flatMap(_.json().toFuture).map { j =>
+    val json: Future[js.Any] =
+      if isNative then nativeCall(n => js.JSON.parse(n.list().asInstanceOf[String]))
+      else call(HttpMethod.GET, "api/vaults").flatMap(_.json().toFuture)
+    json.map { j =>
       j.asInstanceOf[js.Array[js.Dynamic]].toList.map(d => FileInfo(d.name.asInstanceOf[String], d.size.asInstanceOf[Double], d.modified.asInstanceOf[Double]))
     }
 
   def read(name: String): Future[String] =
-    call(HttpMethod.GET, s"api/vaults/${js.URIUtils.encodeURIComponent(name)}").flatMap { r =>
+    if isNative then
+      nativeCall(n => Option(n.read(name).asInstanceOf[String])).flatMap {
+        case Some(t) => Future.successful(t)
+        case None    => Future.failed(new Exception(s"Could not read $name"))
+      }
+    else call(HttpMethod.GET, s"api/vaults/${js.URIUtils.encodeURIComponent(name)}").flatMap { r =>
       if r.ok then r.text().toFuture else Future.failed(new Exception(s"Could not read $name (${r.status})"))
     }
 
   def write(name: String, json: String): Future[Unit] =
-    call(HttpMethod.PUT, s"api/vaults/${js.URIUtils.encodeURIComponent(name)}", Some(json)).flatMap { r =>
+    if isNative then
+      nativeCall(_.write(name, json).asInstanceOf[String]).flatMap { err =>
+        if err == null || err.isEmpty then Future.successful(()) else Future.failed(new Exception(s"Saving $name failed: $err"))
+      }
+    else call(HttpMethod.PUT, s"api/vaults/${js.URIUtils.encodeURIComponent(name)}", Some(json)).flatMap { r =>
       if r.ok then Future.successful(()) else r.text().toFuture.flatMap(t => Future.failed(new Exception(s"Saving $name failed (${r.status}): ${t.take(160)}")))
     }
 
-  def reveal(): Unit = call(HttpMethod.POST, "api/reveal", Some("")).foreach(_ => ())
+  def reveal(): Unit =
+    if isNative then native.foreach(_.reveal())
+    else call(HttpMethod.POST, "api/reveal", Some("")).foreach(_ => ())
 
   private def rememberedKey(id: String) = s"flashvault.file.$id"
 
