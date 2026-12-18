@@ -1,6 +1,5 @@
 package flashcards.android;
 
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -19,7 +18,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
-import android.window.OnBackInvokedDispatcher;
+
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
@@ -35,7 +36,7 @@ import java.util.List;
  * {@link WebViewAssetLoader} on a secure origin (so WebCrypto is available), with vault files
  * stored by {@link NativeBridge}.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
     static final String HOST = "appassets.androidplatform.net";
     static final String START = "https://" + HOST + "/assets/site/index.html";
     private static final int REQ_FILE_CHOOSER = 1;
@@ -108,10 +109,17 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
-        }
+        // back (button or gesture) walks the app's history, then leaves the app
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (web.canGoBack()) {
+                    web.goBack();
+                } else {
+                    moveTaskToBack(true); // like the system default: keep the (locked or open) vault in memory
+                }
+            }
+        });
 
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(START);
     }
@@ -125,17 +133,6 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
-    }
-
-    private void goBack() {
-        if (web.canGoBack()) web.goBack();
-        else finish();
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        goBack();
     }
 
     @Override
