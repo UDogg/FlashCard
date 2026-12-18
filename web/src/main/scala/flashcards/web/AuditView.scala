@@ -80,6 +80,7 @@ object HelpView:
     div(
       cls := "page prose",
       div(cls := "page-head", h1("Help")),
+      p("This page is the quick reference. The ", a(href := "https://github.com/UDogg/FlashCard/blob/main/docs/MANUAL.md", target := "_blank", rel := "noopener", "full user manual"), " covers every feature, every shortcut, how the app differs on web, desktop, Android and iPhone, and study tips."),
       div(
         cls := "grid2",
         sectionTag(

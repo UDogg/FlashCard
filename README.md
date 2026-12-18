@@ -15,6 +15,8 @@ Open the bundled demo vault with the passphrase **`flashcards-demo`**.
 a Windows zip, macOS dmgs (Apple silicon, Intel), an Android APK and a plain `flashvault.jar`. Each is the same app,
 saving vaults as encrypted `*.vault.json` files. See [Desktop app](#desktop-app) and [Android app](#android-app).
 
+**Manual:** [docs/MANUAL.md](docs/MANUAL.md) documents every feature and shortcut, how each platform differs, and study tips.
+
 ## Features
 
 | Area | What you get |
