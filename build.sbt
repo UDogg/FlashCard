@@ -1,7 +1,7 @@
 import org.scalajs.linker.interface.ModuleKind
 
 ThisBuild / scalaVersion := "3.3.6"
-ThisBuild / version      := "2.0.0"
+ThisBuild / version      := "2.1.0"
 ThisBuild / organization := "io.github.udogg.flashcards"
 
 val upickleVersion = "4.1.0"
@@ -65,6 +65,8 @@ lazy val cli = (project in file("cli"))
         if (f.isDirectory) IO.copyDirectory(f, tmp)
         else IO.unzip(f, tmp, (n: String) => !n.startsWith("META-INF/"))
       }
+      // bundle the optimised web app so the jar doubles as the desktop app
+      IO.copyDirectory((web / buildSite).value, tmp / "webapp")
       val manifest = new java.util.jar.Manifest()
       manifest.getMainAttributes.put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0")
       manifest.getMainAttributes.put(java.util.jar.Attributes.Name.MAIN_CLASS, "flashcards.cli.Main")
@@ -124,7 +126,7 @@ lazy val web = (project in file("web"))
 
 lazy val buildSite   = taskKey[File]("Optimised production build of the static site into ./site")
 lazy val devSite     = taskKey[File]("Fast development build of the static site into ./site")
-lazy val assembleJar = taskKey[File]("Build a runnable fat jar of the CLI")
+lazy val assembleJar = taskKey[File]("Build the runnable fat jar: CLI + desktop app with the bundled web app")
 
 // Scala.js: the markup renderer uses regex look-behind, which needs ES2018.
 ThisBuild / scalaJSLinkerConfig ~= (_.withESFeatures(_.withESVersion(org.scalajs.linker.interface.ESVersion.ES2018)))

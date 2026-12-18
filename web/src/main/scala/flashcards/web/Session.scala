@@ -31,6 +31,8 @@ final class Session(initial: Vault, private var vkey: WebCrypto.VaultKey, privat
   private var saveTimer: Option[Int] = None
   private var pushTimer: Option[Int] = None
   private var remoteSha: Option[String] = None
+  /** In the desktop app: the encrypted file in the data folder this vault is saved to. */
+  val desktopFile: Var[Option[String]] = Var(None)
 
   def now: Vault          = vault.now()
   def id: String          = now.id
@@ -80,8 +82,12 @@ final class Session(initial: Vault, private var vkey: WebCrypto.VaultKey, privat
     saveTimer = None
     saveState.set(SaveState.Saving)
     val v = now
-    WebCrypto.encrypt(vkey, Codec.vaultToJson(v)).map { env =>
+    WebCrypto.encrypt(vkey, Codec.vaultToJson(v)).flatMap { env =>
       LocalStore.put(v.id, v.name, origin, env)
+      desktopFile.now() match
+        case Some(f) => DesktopApi.write(f, Envelope.toJson(env))
+        case None    => Future.successful(())
+    }.map { _ =>
       if saveState.now() == SaveState.Saving then saveState.set(SaveState.Saved)
     }.recover { case e =>
       saveState.set(SaveState.Failed(e.getMessage))
@@ -192,6 +198,12 @@ final class Session(initial: Vault, private var vkey: WebCrypto.VaultKey, privat
           case e: GitHub.GitHubError if e.status == 409 && retries > 0 => attempt(retries - 1)
         }
       attempt(2).andThen { case Failure(e) => syncState.set(SyncState.Failed(e.getMessage)) }
+
+  /** Save to a file in the desktop app's data folder from now on. */
+  def attachFile(name: String): Future[Unit] =
+    DesktopApi.remember(id, name)
+    desktopFile.set(Some(name))
+    saveNow()
 
   /** Forget secrets held in memory. */
   def wipe(): Unit =

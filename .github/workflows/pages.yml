@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # periodic rebuild keeps the deployment fresh even when nothing changes
+    - cron: "23 6 1,15 * *"
 
 permissions:
   contents: read

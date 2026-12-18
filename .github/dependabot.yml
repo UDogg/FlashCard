@@ -1,0 +1,17 @@
+# Dependabot keeps the GitHub Actions used by the workflows current.
+# (Dependabot has no sbt support; Scala/Java libraries and sbt plugins are
+#  updated by Scala Steward — see workflows/scala-steward.yml.)
+# Passing update PRs are merged automatically by workflows/automerge.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps(actions)"

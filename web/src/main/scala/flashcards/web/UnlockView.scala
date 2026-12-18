@@ -13,6 +13,7 @@ object UnlockView:
     case Repo(file: String)
     case Local(id: String, label: String)
     case Upload(name: String, content: String)
+    case Disk(name: String)
 
   def apply(): HtmlElement =
     val tab        = Var(if LocalStore.index.nonEmpty then "open" else "open")
@@ -21,6 +22,16 @@ object UnlockView:
     val passphrase = Var("")
     val busy       = Var(false)
     val error      = Var(Option.empty[String])
+    val diskFiles  = Var(List.empty[DesktopApi.FileInfo])
+
+    DesktopApi.probe().foreach {
+      case Some(_) =>
+        DesktopApi.list().foreach { files =>
+          diskFiles.set(files)
+          files.headOption.foreach(f => selected.set(Some(Source.Disk(f.name))))
+        }
+      case None => ()
+    }
 
     dom.fetch("vaults/index.json").toFuture.flatMap(_.text().toFuture).foreach { t =>
       val files = scala.util.Try(js.JSON.parse(t).asInstanceOf[js.Array[String]].toList).getOrElse(Nil)
@@ -46,8 +57,14 @@ object UnlockView:
               case Some(env) => scala.concurrent.Future.successful(flashcards.core.Envelope.toJson(env) -> "local")
               case None      => scala.concurrent.Future.failed(new Exception("That vault is no longer stored on this device"))
           case Source.Upload(name, c) => scala.concurrent.Future.successful(c -> s"file:$name")
+          case Source.Disk(name)      => DesktopApi.read(name).map(_ -> s"desktop:$name")
         content.flatMap { case (json, origin) => Session.open(json, passphrase.now(), origin) }.onComplete {
           case Success(s) =>
+            if DesktopApi.enabled then
+              val file = s.origin.stripPrefix("desktop:") match
+                case f if s.origin.startsWith("desktop:") => f
+                case _                                    => DesktopApi.fileFor(s.now, diskFiles.now().map(_.name).toSet)
+              s.attachFile(file)
             busy.set(false)
             passphrase.set("")
             App.touch()
@@ -64,10 +81,15 @@ object UnlockView:
 
     val sourceList = div(
       cls := "source-list",
-      children <-- repoFiles.signal.combineWith(selected.signal).map { case (files, sel) =>
-        val local = LocalStore.index
+      children <-- repoFiles.signal.combineWith(selected.signal, diskFiles.signal, DesktopApi.dataDir.signal).map { case (files, sel, disk, dir) =>
+        // in the desktop app the files on disk are the source of truth; the browser copy is only a cache
+        val local = if dir.isDefined then Nil else LocalStore.index
+        val diskItems = disk.map { f =>
+          sourceItem(s"💾 ${f.name}", s"Encrypted file in ${dir.getOrElse("")} · ${Ui.fmtDateTime(f.modified)}", sel.contains(Source.Disk(f.name)), () => selected.set(Some(Source.Disk(f.name))))
+        }
         val repoItems = files.map { f =>
-          sourceItem(s"📦 $f", "Encrypted vault in the GitHub repository", sel.contains(Source.Repo(f)), () => selected.set(Some(Source.Repo(f))))
+          sourceItem(s"📦 $f", if dir.isDefined then "Bundled with the app (saved to your folder once opened)" else "Encrypted vault in the GitHub repository",
+            sel.contains(Source.Repo(f)), () => selected.set(Some(Source.Repo(f))))
         }
         val localItems = local.map { e =>
           sourceItem(s"💻 ${e.label}", s"On this device · last saved ${Ui.fmtDateTime(e.updatedAt)}", sel.exists { case Source.Local(id, _) => id == e.id; case _ => false },
@@ -77,8 +99,8 @@ object UnlockView:
             }))
         }
         val uploaded = sel.collect { case u: Source.Upload => sourceItem(s"📄 ${u.name}", "Uploaded file", true, () => ()) }.toList
-        if repoItems.isEmpty && localItems.isEmpty && uploaded.isEmpty then List(p(cls := "muted", "No vaults yet — create one or open a file."))
-        else (localItems ++ repoItems ++ uploaded)
+        if diskItems.isEmpty && repoItems.isEmpty && localItems.isEmpty && uploaded.isEmpty then List(p(cls := "muted", "No vaults yet — create one or open a file."))
+        else (diskItems ++ localItems ++ repoItems ++ uploaded)
       },
       label(
         cls := "btn ghost file-btn",
@@ -133,10 +155,12 @@ object UnlockView:
           case "create" => createPane()
           case _        => openPane
         },
+        child.maybe <-- DesktopApi.dataDir.signal.map(_.map(d => div(cls := "desktop-badge", "🖥 Desktop app · vault files are saved in ", code(d)))),
         div(
           cls := "unlock-foot",
           Ui.icon("lock"),
-          small(" AES-256-GCM · PBKDF2-SHA256 (600k) · Scala.js + Java · ", a(href := "https://github.com/UDogg/FlashCard", target := "_blank", rel := "noopener", "source"))
+          small(" AES-256-GCM · PBKDF2-SHA256 (600k) · Scala.js + Java · ", a(href := "https://github.com/UDogg/FlashCard", target := "_blank", rel := "noopener", "source"),
+            child.maybe <-- DesktopApi.dataDir.signal.map(d => Option.when(d.isEmpty)(span(" · ", a(href := "https://github.com/UDogg/FlashCard/releases/latest", target := "_blank", rel := "noopener", "desktop app")))))
         )
       )
     )
@@ -170,9 +194,15 @@ object UnlockView:
         Session.create(name.now().trim, pass.now(), samples.now()).onComplete {
           case Success(s) =>
             busy.set(false)
+            if DesktopApi.enabled then
+              DesktopApi.list().recover { case _ => Nil }.foreach { files =>
+                val f = DesktopApi.fileFor(s.now, files.map(_.name).toSet)
+                s.attachFile(f)
+                Toasts.success(s"Vault created and saved as an encrypted file: $f")
+              }
+            else Toasts.success("Vault created and saved (encrypted) on this device. Set up Sync to store it in GitHub.")
             App.session.set(Some(s))
             Router.go(Page.Dashboard)
-            Toasts.success("Vault created and saved (encrypted) on this device. Set up Sync to store it in GitHub.")
           case Failure(e) =>
             busy.set(false)
             error.set(Some(e.getMessage))

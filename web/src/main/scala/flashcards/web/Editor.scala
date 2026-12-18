@@ -4,6 +4,9 @@ import com.raquo.laminar.api.L.*
 import flashcards.core.*
 import org.scalajs.dom
 
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.util.{Failure, Success}
+
 /** Card and deck editors (shown in the modal). */
 object Editor:
   def openNew(deckId: Option[String]): Unit =
@@ -23,6 +26,35 @@ object Editor:
     val errors = Var(List.empty[String])
     val keepOpen = Var(isNew)
     var frontArea: Option[dom.HTMLTextAreaElement] = None
+    var backArea: Option[dom.HTMLTextAreaElement]  = None
+    var lastArea: Option[dom.HTMLTextAreaElement]  = None
+
+    def addImages(fs: List[dom.File], target: Option[dom.HTMLTextAreaElement]): Unit =
+      fs.filter(Images.isImage).foreach { f =>
+        Images.toDataUrl(f).onComplete {
+          case Success(url) =>
+            target.orElse(frontArea).foreach { ta =>
+              val alt  = f.name.replaceAll("""\.[^.]+$""", "").replaceAll("""[\[\]()]""", "").take(40)
+              val next = Images.insertAtCaret(ta, s"![${if alt.isEmpty then "image" else alt}]($url)")
+              if backArea.contains(ta) then draft.update(_.copy(back = next)) else draft.update(_.copy(front = next))
+            }
+            Toasts.success(s"Image added (${url.length * 3 / 4 / 1024} KB, encrypted with the card)")
+          case Failure(e) => Toasts.error(e.getMessage)
+        }
+      }
+
+    def imageEvents(area: => Option[dom.HTMLTextAreaElement]) = Seq(
+      onPaste --> { e =>
+        val fs = Images.fromClipboard(e.asInstanceOf[dom.ClipboardEvent])
+        if fs.nonEmpty then { e.preventDefault(); addImages(fs, area) }
+      },
+      onDragOver --> { e => e.preventDefault() },
+      onDrop --> { e =>
+        val fs = Images.files(e.dataTransfer.files).filter(Images.isImage)
+        if fs.nonEmpty then { e.preventDefault(); addImages(fs, area) }
+      },
+      onFocus --> { _ => lastArea = area }
+    )
 
     def save(): Unit =
       val c   = draft.now().copy(tags = VaultOps.normalizeTags(List(tagsV.now())))
@@ -87,7 +119,18 @@ object Editor:
         button(tpe := "button", cls := "btn small", "B", title := "Bold", onClick --> { _ => wrap("**") }),
         button(tpe := "button", cls := "btn small", em("I"), title := "Italic", onClick --> { _ => wrap("*") }),
         button(tpe := "button", cls := "btn small", code("</>"), title := "Code", onClick --> { _ => wrap("`") }),
-        button(tpe := "button", cls := "btn small", "[…] Cloze", title := "Make selection a cloze deletion", onClick --> { _ => insertCloze() })
+        button(tpe := "button", cls := "btn small", "[…] Cloze", title := "Make selection a cloze deletion", onClick --> { _ => insertCloze() }),
+        label(
+          cls := "btn small",
+          title := "Add an image (or paste / drop one into a field)",
+          "🖼 Image",
+          input(tpe := "file", accept := "image/*", cls := "visually-hidden",
+            onChange --> { e =>
+              val el = e.target.asInstanceOf[dom.HTMLInputElement]
+              addImages(Images.files(el.files), lastArea)
+              el.value = ""
+            })
+        )
       ),
       Ui.field(
         "Front",
@@ -96,6 +139,7 @@ object Editor:
           rows := 4,
           placeholder <-- draft.signal.map(c => if c.kind == CardKind.Cloze then "Use {{c1::answer}} or {{c1::answer::hint}}" else "Question (Markdown supported)"),
           controlled(value <-- draft.signal.map(_.front), onInput.mapToValue --> { t => draft.update(_.copy(front = t)) }),
+          imageEvents(frontArea),
           onMountCallback { ctx => frontArea = Some(ctx.thisNode.ref); ctx.thisNode.ref.focus() }
         )
       ),
@@ -105,7 +149,9 @@ object Editor:
           cls := "input",
           rows := 3,
           placeholder <-- draft.signal.map(c => if c.kind == CardKind.Cloze then "Extra info shown with the answer (optional)" else "Answer"),
-          controlled(value <-- draft.signal.map(_.back), onInput.mapToValue --> { t => draft.update(_.copy(back = t)) })
+          controlled(value <-- draft.signal.map(_.back), onInput.mapToValue --> { t => draft.update(_.copy(back = t)) }),
+          imageEvents(backArea),
+          onMountCallback { ctx => backArea = Some(ctx.thisNode.ref) }
         )
       ),
       div(
@@ -175,6 +221,10 @@ object Editor:
           Ui.field("Reviews / day", input(cls := "input", tpe := "number", minAttr := "0", maxAttr := "99999",
             controlled(value <-- draft.signal.map(_.reviewsPerDay.toString), onInput.mapToValue --> { t => draft.update(_.copy(reviewsPerDay = t.toIntOption.getOrElse(0))) })))
         ),
+        Ui.field("Speech language", input(cls := "input", placeholder := "e.g. es-ES, ja-JP (blank = browser default)", listId := "lang-list",
+          controlled(value <-- draft.signal.map(_.speechLang), onInput.mapToValue --> { t => draft.update(_.copy(speechLang = t.trim)) })),
+          "Used by the 🔊 Speak button (key t) while studying"),
+        dataList(idAttr := "lang-list", List("en-US", "en-GB", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-BR", "ja-JP", "ko-KR", "zh-CN", "hi-IN", "ru-RU").map(l => option(value := l))),
         div(
           cls := "field",
           span(cls := "field-label", "Colour"),

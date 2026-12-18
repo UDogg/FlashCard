@@ -78,6 +78,8 @@ class ClozeMarkupSuite extends munit.FunSuite:
   test("markup only allows http(s) links") {
     assert(Markup.toHtml("[a](https://x.org)").contains("href=\"https://x.org\""))
     assert(!Markup.toHtml("[a](javascript:alert(1))").contains("href"))
+    assert(Markup.toHtml("![x](data:image/png;base64,iVBORw0K=)").contains("src=\"data:image/png;base64,iVBORw0K=\""))
+    assert(!Markup.toHtml("![x](data:text/html;base64,PHNjcmlwdD4=)").contains("<img"))
   }
 
   test("markup lists and code blocks") {

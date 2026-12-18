@@ -76,7 +76,19 @@ object SettingsView:
           Ui.field("Vault name", input(cls := "input", controlled(value <-- name, onInput.mapToValue --> name))),
           num("Next day starts at (hour)", _.dayStartHour, (x, d) => x.copy(dayStartHour = d.toInt), 0, 23, 1),
           Ui.field("Theme", select(cls := "input", List("system", "light", "dark").map(t => option(value := t, t.capitalize, selected := (t == draft.now().theme))), onChange.mapToValue --> { t => draft.update(_.copy(theme = t)) })),
+          num("Daily goal (reviews)", _.dailyGoal, (x, d) => x.copy(dailyGoal = d.toInt), 0, 5000, 5, "Shown as a progress ring on the dashboard"),
+          Ui.field(
+            "Text size",
+            div(
+              cls := "row",
+              input(tpe := "range", minAttr := "0.85", maxAttr := "1.4", stepAttr := "0.05",
+                controlled(value <-- draft.signal.map(_.fontScale.toString), onInput.mapToValue --> { t => t.toDoubleOption.foreach(d => draft.update(_.copy(fontScale = d))) })),
+              strong(child.text <-- draft.signal.map(x => Ui.pct(x.fontScale)))
+            )
+          ),
           label(cls := "check", input(tpe := "checkbox", controlled(checked <-- draft.signal.map(_.showIntervalsOnButtons), onClick.mapToChecked --> { b => draft.update(_.copy(showIntervalsOnButtons = b)) })), " Show next intervals on answer buttons"),
+          h3(cls := "mt", "Storage"),
+          storage(s),
           h3(cls := "mt", "Security"),
           num("Auto-lock after (minutes, 0 = never)", _.autoLockMinutes, (x, d) => x.copy(autoLockMinutes = d.toInt), 0, 1440, 1),
           p(cls := "small muted", s"Encryption: AES-256-GCM, key from PBKDF2-HMAC-SHA256 with ${"%,d".format(s.iterations)} iterations."),
@@ -99,6 +111,24 @@ object SettingsView:
           )
         )
       )
+    )
+
+  private def storage(s: Session): HtmlElement =
+    div(
+      cls := "stack",
+      child <-- s.desktopFile.signal.combineWith(DesktopApi.dataDir.signal).map {
+        case (Some(f), dir) =>
+          div(
+            p(cls := "small", "Desktop app: this vault is saved as an encrypted file on disk."),
+            p(cls := "small mono", dir.map(d => s"$d/$f").getOrElse(f)),
+            button(cls := "btn small", "Show vault files", onClick --> { _ => DesktopApi.reveal() })
+          )
+        case (None, _) =>
+          div(
+            p(cls := "small", "Saved encrypted in this browser's local storage. Sync to GitHub or download an encrypted backup to keep a copy elsewhere."),
+            a(cls := "small", href := "https://github.com/UDogg/FlashCard/releases/latest", target := "_blank", rel := "noopener", "Get the desktop app (saves vault files on disk) ↗")
+          )
+      }
     )
 
   private def changePassphrase(s: Session): Unit =

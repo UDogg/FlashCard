@@ -3,10 +3,19 @@ name: CI
 on:
   push:
     branches: ["**"]
+    tags-ignore: ["**"]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    # weekly health check, so breakage from the outside world is noticed
+    - cron: "17 4 * * 3"
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -22,10 +31,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Test (core JVM + JS, Java crypto, Java CLI, Scala.js web)
+      - name: Test (core JVM + JS, Java crypto, Java CLI + desktop server, Scala.js web)
         run: sbt -batch test
-      - name: Build CLI jar
-        run: sbt -batch cli/assembleJar
+      - name: Build optimised site and the desktop/CLI jar (bundles the site)
+        run: sbt -batch web/buildSite cli/assembleJar
       - name: Vaults in the repo are encrypted and well-formed
         run: |
           shopt -s nullglob
@@ -33,7 +42,17 @@ jobs:
           if [ ${#files[@]} -gt 0 ]; then java -jar cli/target/flashcards-cli.jar check "${files[@]}"; fi
           # nothing that looks like a decrypted export may be committed
           if git ls-files | grep -E '\.(plain|decrypted)\.json$'; then echo "Plaintext export committed!"; exit 1; fi
+      - name: Desktop server smoke test
+        run: |
+          data=$(mktemp -d)
+          java -Djava.awt.headless=true -jar cli/target/flashcards-cli.jar desktop --data "$data" --port 18765 --no-open --no-window > desktop.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18765/ -o /dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18765/ | grep -q "FlashVault"
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/vaults)
+          test "$code" = "403" || { cat desktop.log; echo "API answered $code without a token"; exit 1; }
+          kill %1
       - uses: actions/upload-artifact@v4
         with:
-          name: flashcards-cli
+          name: flashvault-jar
           path: cli/target/flashcards-cli.jar
+          retention-days: 14

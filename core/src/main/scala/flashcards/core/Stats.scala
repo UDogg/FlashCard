@@ -21,6 +21,11 @@ final case class StatsSummary(
 )
 
 object Stats:
+  /** Number of reviews logged since the start of the current study day. */
+  def today(vault: Vault, now: Long, clock: DayClock): Int =
+    val start = clock.dayStart(now)
+    vault.reviews.count(_.at >= start)
+
   def compute(vault: Vault, deckIds: Set[String], now: Long, clock: DayClock, forecastDays: Int = 30): StatsSummary =
     val scope   = Study.scopeDecks(vault, deckIds) ++ (if deckIds.isEmpty then vault.decks.map(_.id) else Nil)
     val cards   = vault.cards.filter(c => scope.contains(c.deckId))

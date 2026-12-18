@@ -94,6 +94,9 @@ public final class Main {
     }
 
     int run(String[] argv) {
+        if (argv.length == 0 && LocalServer.hasBundledSite() && !java.awt.GraphicsEnvironment.isHeadless()) {
+            argv = new String[] {"desktop"}; // double-clicking the jar starts the desktop app
+        }
         if (argv.length == 0 || argv[0].equals("help") || argv[0].equals("--help") || argv[0].equals("-h")) {
             usage();
             return 0;
@@ -116,8 +119,11 @@ public final class Main {
                 case "stats": return stats(a);
                 case "study": return study(a);
                 case "merge": return merge(a);
-                case "serve": return Serve.run(a.opt("dir", "site"), Integer.parseInt(a.opt("port", "8080")), out);
-                case "version": out.println("flashcards 2.0.0"); return 0;
+                case "serve": return serve(a);
+                case "desktop": return new DesktopApp(out, Path.of(a.opt("data", DesktopApp.defaultDataDir().toString())))
+                    .run(Integer.parseInt(a.opt("port", "0")), a.options.containsKey("dir") ? Path.of(a.opt("dir", "site")) : null,
+                        !a.flag("no-open"), !a.flag("no-window"));
+                case "version": out.println("flashcards " + LocalServer.VERSION); return 0;
                 default:
                     err.println("Unknown command: " + argv[0]);
                     usage();
@@ -156,7 +162,10 @@ public final class Main {
             "  stats   <vault>                               learning statistics",
             "  study   <vault> [--deck D]                    review due cards in the terminal",
             "  merge   <a> <b> --out <vault>                 conflict-free merge of two copies",
-            "  serve   [--dir site] [--port 8080]            serve the built web app locally",
+            "  desktop [--data DIR] [--no-open] [--no-window] run the desktop app (vault files in ~/FlashVault)",
+            "  serve   [--dir site] [--port 8080]            serve the web app locally (static, like GitHub Pages)",
+            "",
+            "Run the jar without arguments to start the desktop app.",
             "",
             "The passphrase is read from $" + ENV_PASSPHRASE + " if set, otherwise prompted for.",
             "For passwd, the new passphrase may be given in $" + ENV_NEW_PASSPHRASE + "."));
@@ -423,6 +432,20 @@ public final class Main {
         Vault merged = Vaults.merge(open(pa, pass), open(pb, pass));
         Vaults.save(outPath, merged, pass, Vaults.iterationsOf(pa));
         out.printf("Merged into %s: %d decks, %d cards, %d reviews%n", outPath, merged.decks().size(), merged.cards().size(), merged.reviews().size());
+        return 0;
+    }
+
+    private int serve(Args a) throws IOException {
+        Path dir = a.options.containsKey("dir") || !LocalServer.hasBundledSite() ? Path.of(a.opt("dir", "site")) : null;
+        if (dir != null && !Files.isDirectory(dir)) throw new UsageException(dir + " does not exist. Build it with: sbt web/buildSite");
+        LocalServer s = new LocalServer(null, dir, "", p -> { });
+        java.net.URI uri = s.start(Integer.parseInt(a.opt("port", "8080")));
+        out.println("Serving " + (dir == null ? "bundled web app" : dir.toAbsolutePath()) + " at " + uri.toString().replace("127.0.0.1", "localhost") + "  (Ctrl+C to stop)");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         return 0;
     }
 

@@ -5,7 +5,7 @@ package flashcards.core
  * never inject markup or script; only the constructs below are turned back into tags.
  *
  * Supported: `# headings`, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, fenced ``` blocks,
- * `- bullet` / `1. numbered` lists, `> quotes`, `[links](https://…)`, `![images](https://…)`,
+ * `- bullet` / `1. numbered` lists, `> quotes`, `[links](https://…)`, `![images](https://… or data:image/…)`,
  * `==highlight==`, and line breaks.
  */
 object Markup:
@@ -26,7 +26,7 @@ object Markup:
     sb.toString
 
   private val CodeSpan = "`([^`]+)`".r
-  private val Image    = """!\[([^\]]*)\]\((https?://[^\s)]+)\)""".r
+  private val Image    = """!\[([^\]]*)\]\((https?://[^\s)]+|data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)""".r
   private val Link     = """\[([^\]]+)\]\((https?://[^\s)]+)\)""".r
   private val Bold     = """\*\*(.+?)\*\*""".r
   private val Italic   = """(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])""".r

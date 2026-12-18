@@ -30,7 +30,7 @@ object DashboardView:
           div(
             cls := "tiles",
             tile("Due now", total.total.toString, s"${total.newCount} new · ${total.learning} learning · ${total.review} review"),
-            tile("Reviewed today", st.reviewsToday.toString, f"${st.timeTodayMs / 60000.0}%.1f min"),
+            goalTile(st.reviewsToday, v.settings.dailyGoal, st.timeTodayMs),
             tile("Streak", s"${st.streakDays} d", "consecutive study days"),
             tile("Retention (30d)", st.trueRetention30d.map(Ui.pct).getOrElse("—"), "share of reviews remembered"),
             tile("Due tomorrow", st.forecast.lift(1).getOrElse(0).toString, "review cards")
@@ -41,6 +41,24 @@ object DashboardView:
           deckTable(v, now, clock)
         )
       }
+    )
+
+  private def goalTile(done: Int, goal: Int, ms: Long): HtmlElement =
+    val pct = if goal <= 0 then 100.0 else math.min(100.0, 100.0 * done / goal)
+    div(
+      cls := "tile goal",
+      div(
+        cls := "ring",
+        role := "img",
+        aria.label := s"$done of $goal reviews today",
+        styleAttr := f"--p: $pct%.1f",
+        span(if pct >= 100 then "✓" else f"$pct%.0f%%")
+      ),
+      div(
+        div(cls := "tile-label", "Daily goal"),
+        div(cls := "tile-value", s"$done / $goal"),
+        div(cls := "tile-sub", f"${ms / 60000.0}%.1f min today")
+      )
     )
 
   private def tile(label: String, value: String, sub: String): HtmlElement =

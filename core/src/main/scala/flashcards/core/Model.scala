@@ -64,7 +64,8 @@ final case class Deck(
     newPerDay: Int = 20,
     reviewsPerDay: Int = 200,
     archived: Boolean = false,
-    createdAt: Long = 0L
+    createdAt: Long = 0L,
+    speechLang: String = ""
 ) derives ReadWriter:
   /** Decks named `Languages::Spanish::Verbs` are shown as a hierarchy. */
   def path: List[String] = name.split("::").map(_.trim).filter(_.nonEmpty).toList
@@ -103,6 +104,8 @@ final case class Settings(
     theme: String = "system",
     fuzz: Boolean = true,
     showIntervalsOnButtons: Boolean = true,
+    dailyGoal: Int = 50,
+    fontScale: Double = 1.0,
     weights: List[Double] = Fsrs.DefaultWeights.toList,
     sync: SyncTarget = SyncTarget()
 ) derives ReadWriter

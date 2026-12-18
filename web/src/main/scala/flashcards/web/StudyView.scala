@@ -25,6 +25,8 @@ object StudyView:
     val done     = Var(0)
     val correct  = Var(0)
     var started  = Ui.now()
+    val sessionStart = Ui.now()
+    val deckLang = s.now.deckById.get(deckParam).map(_.speechLang).filter(_.nonEmpty)
     var history  = List.empty[StudyItem]
     // cram / quiz queue
     var practice = List.empty[StudyItem]
@@ -109,6 +111,12 @@ object StudyView:
       current.set(Some(item.copy(card = item.card.copy(flag = next))))
     }
 
+    def speak(): Unit = current.now().foreach { item =>
+      val (q, a) = Study.faces(item)
+      val lang   = s.now.deckById.get(item.card.deckId).map(_.speechLang).filter(_.nonEmpty).orElse(deckLang)
+      Speech.say(if revealed.now() then a else q, lang)
+    }
+
     def onKey(e: dom.KeyboardEvent): Unit =
       val tag        = e.target.asInstanceOf[dom.Element].tagName
       val inTypeBox  = tag == "INPUT" || tag == "TEXTAREA"
@@ -130,6 +138,7 @@ object StudyView:
             quizChoices.now().lift(e.key.toInt - 1).foreach { c => picked.set(Some(c)); reveal() }
           case "u" | "z"  => undo()
           case "e"        => edit()
+          case "t"        => speak()
           case "f"        => cycleFlag()
           case "s"        => withCard("suspended card")((v, id) => VaultOps.setSuspended(v, Set(id), true, Ui.now()))
           case "b"        => withCard("buried card until tomorrow")((v, id) => VaultOps.bury(v, Set(id), s.clock.nextDayStart(Ui.now()), Ui.now()))
@@ -158,12 +167,36 @@ object StudyView:
         ),
         modeSwitcher(deckParam, mode)
       ),
+      div(
+        cls := "study-progress",
+        role := "progressbar",
+        aria.label := "Session progress",
+        div(cls := "bar", width <-- counts.combineWith(done.signal).map { case (c, d) =>
+          val left = c.newCount + c.learning + c.review
+          val pct  = if d + left == 0 then 100.0 else 100.0 * d / (d + left)
+          f"$pct%.1f%%"
+        })
+      ),
       child <-- current.signal.map {
         case None =>
           div(
             cls := "study-done",
             h2("🎉 Session complete"),
             p(child.text <-- done.signal.combineWith(correct.signal).map { case (d, c) => if d == 0 then "Nothing is due in this deck right now." else s"You answered $d card(s), ${(100.0 * c / math.max(d, 1)).round}% correct." }),
+            child.maybe <-- done.signal.map { d =>
+              Option.when(d > 0) {
+                val secs = ((Ui.now() - sessionStart) / 1000).max(1)
+                val v    = s.now
+                val today = Stats.today(v, Ui.now(), s.clock)
+                val goal = v.settings.dailyGoal
+                div(
+                  cls := "summary-tiles",
+                  div(cls := "tile", div(cls := "tile-num", f"${secs / 60}%d:${secs % 60}%02d"), div(cls := "tile-label", "time spent")),
+                  div(cls := "tile", div(cls := "tile-num", f"${secs.toDouble / d}%.1fs"), div(cls := "tile-label", "per card")),
+                  div(cls := "tile", div(cls := "tile-num", s"$today/$goal"), div(cls := "tile-label", "daily goal"))
+                )
+              }
+            },
             div(
               cls := "row center",
               button(cls := "btn primary", "Back to dashboard", onClick --> { _ => Router.go(Page.Dashboard) }),
@@ -179,6 +212,7 @@ object StudyView:
             cls := "card-stage",
             div(
               cls := "flashcard",
+              cls("flipped") <-- revealed.signal,
               div(
                 cls := "card-meta",
                 span(cls := "dot", backgroundColor := s.now.deckById.get(item.card.deckId).map(_.color).getOrElse("#888")),
@@ -275,6 +309,7 @@ object StudyView:
               cls := "study-tools",
               button(cls := "btn small ghost", "Edit", span(cls := "key", "e"), onClick --> { _ => edit() }),
               button(cls := "btn small ghost", "Flag", span(cls := "key", "f"), onClick --> { _ => cycleFlag() }),
+              if Speech.available then button(cls := "btn small ghost", "🔊 Speak", span(cls := "key", "t"), onClick --> { _ => speak() }) else emptyNode,
               button(cls := "btn small ghost", "Bury", span(cls := "key", "b"), onClick --> { _ => withCard("buried card until tomorrow")((v, id) => VaultOps.bury(v, Set(id), s.clock.nextDayStart(Ui.now()), Ui.now())) }),
               button(cls := "btn small ghost", "Suspend", span(cls := "key", "s"), onClick --> { _ => withCard("suspended card")((v, id) => VaultOps.setSuspended(v, Set(id), true, Ui.now())) }),
               if scoring then button(cls := "btn small ghost", "Undo", span(cls := "key", "u"), onClick --> { _ => undo() }) else emptyNode,

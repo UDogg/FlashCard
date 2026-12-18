@@ -8,6 +8,8 @@ import scala.scalajs.js
 /** Application entry point and global state. */
 object App:
   val session: Var[Option[Session]] = Var(None)
+  /** Focus mode hides navigation chrome (handy for studying, especially in the desktop window). */
+  val focus: Var[Boolean]           = Var(false)
   private var lastActivity          = js.Date.now()
 
   def current: Session = session.now().getOrElse(throw new IllegalStateException("locked"))

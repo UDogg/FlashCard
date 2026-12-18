@@ -28,11 +28,17 @@ object Shell:
 
     div(
       cls := "shell",
+      cls("focus") <-- App.focus.signal,
+      s.vault.signal.map(_.settings.fontScale).distinct --> { f => dom.document.documentElement.asInstanceOf[dom.HTMLElement].style.fontSize = s"${(f * 100).round}%" },
       // global shortcuts (study view handles its own keys)
       documentEvents(_.onKeyDown) --> { (e: dom.KeyboardEvent) =>
         val tag    = e.target.asInstanceOf[dom.Element].tagName
         val typing = tag == "INPUT" || tag == "TEXTAREA" || tag == "SELECT"
-        if e.key == "Escape" && Modal.isOpen then Modal.close()
+        if (e.ctrlKey || e.metaKey) && e.key.toLowerCase == "k" then
+          e.preventDefault()
+          if Modal.isOpen then Modal.close() else Palette.open()
+        else if e.key == "Escape" && Modal.isOpen then Modal.close()
+        else if e.key == "Escape" && App.focus.now() && !typing then App.focus.set(false)
         else if !typing && !Modal.isOpen && !e.ctrlKey && !e.metaKey && !e.altKey then
           e.key match
             case "n" => e.preventDefault(); Editor.openNew(None)
@@ -54,15 +60,9 @@ object Shell:
         saveIndicator(s),
         syncIndicator(s),
         button(cls := "btn small primary", "+ Card", title := "New card (n)", onClick --> { _ => Editor.openNew(None) }),
-        button(cls := "icon", title := "Toggle theme", "◐", onClick --> { _ =>
-          val next = s.now.settings.theme match
-            case "dark"  => "light"
-            case "light" => "system"
-            case _       => "dark"
-          s.update("theme")(v => v.copy(settings = v.settings.copy(theme = next)))
-          App.applyTheme(next)
-          Toasts.info(s"Theme: $next")
-        }),
+        button(cls := "btn small ghost palette-btn", title := "Command palette (Ctrl+K)", "⌘K", onClick --> { _ => Palette.open() }),
+        button(cls := "icon", title := "Toggle theme", "◐", onClick --> { _ => cycleTheme(s) }),
+        button(cls := "icon", title := "Focus mode (Esc to leave)", "⛶", onClick --> { _ => App.focus.update(!_) }),
         button(cls := "icon", title := "Lock (Shift+L)", "🔒", onClick --> { _ => App.lock("Vault locked") })
       ),
       div(
@@ -99,14 +99,26 @@ object Shell:
       )
     )
 
+  def cycleTheme(s: Session): Unit =
+    val next = s.now.settings.theme match
+      case "dark"  => "light"
+      case "light" => "system"
+      case _       => "dark"
+    s.update("theme")(v => v.copy(settings = v.settings.copy(theme = next)))
+    App.applyTheme(next)
+    Toasts.info(s"Theme: $next")
+
   private def saveIndicator(s: Session): HtmlElement =
     span(
       cls := "status",
-      child <-- s.saveState.signal.map {
-        case SaveState.Saved     => span(cls := "ok", title := "Encrypted and saved on this device", "● Saved")
-        case SaveState.Dirty     => span(cls := "warn", "● Unsaved")
-        case SaveState.Saving    => span(cls := "warn", "● Saving…")
-        case SaveState.Failed(m) => span(cls := "err", title := m, "● Save failed")
+      child <-- s.saveState.signal.combineWith(s.desktopFile.signal).map {
+        case (SaveState.Saved, Some(f)) =>
+          a(cls := "ok", href := "#", title := s"Encrypted file: ${DesktopApi.dataDir.now().getOrElse("")}/$f — click to show", s"● Saved to $f",
+            onClick.preventDefault --> { _ => DesktopApi.reveal() })
+        case (SaveState.Saved, None)  => span(cls := "ok", title := "Encrypted and saved on this device", "● Saved")
+        case (SaveState.Dirty, _)     => span(cls := "warn", "● Unsaved")
+        case (SaveState.Saving, _)    => span(cls := "warn", "● Saving…")
+        case (SaveState.Failed(m), _) => span(cls := "err", title := m, "● Save failed")
       }
     )
 

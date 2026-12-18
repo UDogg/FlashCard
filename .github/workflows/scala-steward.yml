@@ -1,0 +1,42 @@
+name: Scala Steward
+
+# Opens pull requests for newer Scala/Java libraries, sbt and sbt plugins.
+# Pull requests opened with GITHUB_TOKEN do not start CI on their own, so this
+# workflow dispatches CI for every open update branch; automerge.yml then
+# merges the ones that pass.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and
+# approve pull requests". (Or add a PAT as secret STEWARD_TOKEN.)
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  steward:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: sbt/setup-sbt@v1
+      - uses: scala-steward-org/scala-steward-action@v2
+        with:
+          github-token: ${{ secrets.STEWARD_TOKEN || secrets.GITHUB_TOKEN }}
+          author-email: 41898282+github-actions[bot]@users.noreply.github.com
+          author-name: github-actions[bot]
+      - name: Start CI on open update branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for b in $(gh pr list --state open --json headRefName --jq '.[].headRefName | select(startswith("update/"))'); do
+            echo "Dispatching CI for $b"
+            gh workflow run ci.yml --ref "$b"
+          done
