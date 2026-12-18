@@ -12,6 +12,8 @@ enum Page:
   case Study(deckId: String, mode: String)
   case Browse(query: String)
   case Stats
+  case Outline(deckId: String)
+  case MindMap(deckId: String)
   case Data
   case Settings
   case Sync
@@ -32,6 +34,10 @@ object Router:
       case "study" :: Nil               => Page.Study("all", "review")
       case "browse" :: _                => Page.Browse(qstr.stripPrefix("q="))
       case "stats" :: _                 => Page.Stats
+      case "outline" :: deck :: _       => Page.Outline(deck)
+      case "outline" :: Nil             => Page.Outline("all")
+      case "map" :: deck :: _           => Page.MindMap(deck)
+      case "map" :: Nil                 => Page.MindMap("all")
       case "data" :: _                  => Page.Data
       case "settings" :: _              => Page.Settings
       case "sync" :: _                  => Page.Sync
@@ -44,6 +50,8 @@ object Router:
     case Page.Study(deck, mode) => s"#/study/$deck/$mode"
     case Page.Browse(q)         => if q.isEmpty then "#/browse" else s"#/browse?q=${js.URIUtils.encodeURIComponent(q)}"
     case Page.Stats             => "#/stats"
+    case Page.Outline(deck)     => s"#/outline/$deck"
+    case Page.MindMap(deck)     => s"#/map/$deck"
     case Page.Data              => "#/data"
     case Page.Settings          => "#/settings"
     case Page.Sync              => "#/sync"

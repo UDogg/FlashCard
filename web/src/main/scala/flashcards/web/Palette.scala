@@ -36,6 +36,8 @@ object Palette:
       Item("Go to", "Dashboard", "", () => Router.go(Page.Dashboard)),
       Item("Go to", "Study all due cards", "", () => Router.go(Page.Study("all", "review"))),
       Item("Go to", "Browse cards", "/", () => Router.go(Page.Browse(""))),
+      Item("Go to", "Outline editor (Org mode)", "", () => Router.go(Page.Outline("all"))),
+      Item("Go to", "Mind map", "", () => Router.go(Page.MindMap("all"))),
       Item("Go to", "Statistics", "", () => Router.go(Page.Stats)),
       Item("Go to", "Import / Export", "", () => Router.go(Page.Data)),
       Item("Go to", "Sync with GitHub", "", () => Router.go(Page.Sync)),
@@ -58,6 +60,8 @@ object Palette:
       List(
         Item("Study", s"Study ${d.name}", "", () => Router.go(Page.Study(d.id, "review"))),
         Item("Study", s"Cram ${d.name}", "", () => Router.go(Page.Study(d.id, "cram"))),
+        Item("Deck", s"Outline of ${d.name}", "", () => Router.go(Page.Outline(d.id))),
+        Item("Deck", s"Mind map of ${d.name}", "", () => Router.go(Page.MindMap(d.id))),
         Item("Study", s"Quiz ${d.name}", "", () => Router.go(Page.Study(d.id, "quiz"))),
         Item("Deck", s"Browse ${d.name}", "", () => Router.go(Page.Browse(s"\"deck:${d.name}\""))),
         Item("Deck", s"Add card to ${d.name}", "", () => Editor.openNew(Some(d.id)))

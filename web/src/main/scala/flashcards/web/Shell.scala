@@ -9,6 +9,8 @@ object Shell:
     ("Dashboard", "home", Page.Dashboard),
     ("Study", "play", Page.Study("all", "review")),
     ("Browse", "list", Page.Browse("")),
+    ("Outline", "outline", Page.Outline("all")),
+    ("Mind map", "map", Page.MindMap("all")),
     ("Statistics", "chart", Page.Stats),
     ("Import / Export", "data", Page.Data),
     ("Sync", "cloud", Page.Sync),
@@ -20,6 +22,8 @@ object Shell:
   private def sameSection(a: Page, b: Page): Boolean = (a, b) match
     case (_: Page.Study, _: Page.Study)   => true
     case (_: Page.Browse, _: Page.Browse) => true
+    case (_: Page.Outline, _: Page.Outline) => true
+    case (_: Page.MindMap, _: Page.MindMap) => true
     case _                                => a == b
 
   def apply(): HtmlElement =
@@ -59,10 +63,10 @@ object Shell:
         div(cls := "spacer"),
         saveIndicator(s),
         syncIndicator(s),
-        button(cls := "btn small primary", "+ Card", title := "New card (n)", onClick --> { _ => Editor.openNew(None) }),
+        button(cls := "btn small primary nowrap", "+ Card", title := "New card (n)", onClick --> { _ => Editor.openNew(None) }),
         button(cls := "btn small ghost palette-btn", title := "Command palette (Ctrl+K)", "⌘K", onClick --> { _ => Palette.open() }),
         button(cls := "icon", title := "Toggle theme", "◐", onClick --> { _ => cycleTheme(s) }),
-        button(cls := "icon", title := "Focus mode (Esc to leave)", "⛶", onClick --> { _ => App.focus.update(!_) }),
+        button(cls := "icon focus-btn", title := "Focus mode (Esc to leave)", "⛶", onClick --> { _ => App.focus.update(!_) }),
         button(cls := "icon", title := "Lock (Shift+L)", "🔒", onClick --> { _ => App.lock("Vault locked") })
       ),
       div(
@@ -84,11 +88,15 @@ object Shell:
         ),
         mainTag(
           cls := "content",
+          // a tooltip must never outlive the page that showed it
+          Router.page.signal --> { _ => Tooltip.state.set(None) },
           child <-- Router.page.signal.map {
             case Page.Dashboard         => DashboardView()
             case Page.Study(deck, mode) => StudyView(deck, mode)
             case Page.Browse(q)         => BrowseView(q)
             case Page.Stats             => StatsView()
+            case Page.Outline(deck)     => OutlineView(deck)
+            case Page.MindMap(deck)     => MindMapView(deck)
             case Page.Data              => DataView()
             case Page.Settings          => SettingsView()
             case Page.Sync              => SyncView()

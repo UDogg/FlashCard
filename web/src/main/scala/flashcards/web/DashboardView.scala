@@ -66,9 +66,9 @@ object DashboardView:
 
   private def deckTable(v: Vault, now: Long, clock: DayClock): HtmlElement =
     val decks = v.decks.sortBy(_.name.toLowerCase)
-    table(
+    div(cls := "table-wrap", table(
       cls := "table decks",
-      thead(tr(th("Deck"), th(cls := "num", "Cards"), th(cls := "num", "New"), th(cls := "num", "Learn"), th(cls := "num", "Due"), th(""))),
+      thead(tr(th("Deck"), th(cls := "num opt", "Cards"), th(cls := "num", "New"), th(cls := "num opt", "Learn"), th(cls := "num", "Due"), th(""))),
       tbody(
         decks.map { d =>
           val depth = d.path.size - 1
@@ -86,19 +86,19 @@ object DashboardView:
               ),
               if d.description.nonEmpty then small(cls := "muted deck-desc", paddingLeft := s"${depth * 18 + 18}px", d.description) else emptyNode
             ),
-            td(cls := "num", cards.toString),
+            td(cls := "num opt", cards.toString),
             td(cls := "num new", cnt.newCount.toString),
-            td(cls := "num learn", cnt.learning.toString),
+            td(cls := "num learn opt", cnt.learning.toString),
             td(cls := "num due", cnt.review.toString),
             td(
               cls := "actions",
               button(cls := "btn small primary", disabled := (cnt.total == 0), "Study", onClick --> { _ => Router.go(Page.Study(d.id, "review")) }),
-              button(cls := "btn small", "Cram", title := "Practice every card, ignoring the schedule", onClick --> { _ => Router.go(Page.Study(d.id, "cram")) }),
-              button(cls := "btn small", "Quiz", title := "Multiple choice practice", onClick --> { _ => Router.go(Page.Study(d.id, "quiz")) }),
-              button(cls := "icon", title := "Add card to this deck", "+", onClick --> { _ => Editor.openNew(Some(d.id)) }),
+              button(cls := "btn small opt", "Cram", title := "Practice every card, ignoring the schedule", onClick --> { _ => Router.go(Page.Study(d.id, "cram")) }),
+              button(cls := "btn small opt", "Quiz", title := "Multiple choice practice", onClick --> { _ => Router.go(Page.Study(d.id, "quiz")) }),
+              button(cls := "icon opt", title := "Add card to this deck", "+", onClick --> { _ => Editor.openNew(Some(d.id)) }),
               button(cls := "icon", title := "Deck options", "⚙", onClick --> { _ => Editor.openDeck(Some(d)) })
             )
           )
         }
       )
-    )
+    ))
