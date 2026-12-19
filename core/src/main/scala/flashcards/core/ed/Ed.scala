@@ -8,6 +8,10 @@ enum Source:
   case NoteSrc(id: String)
   case Outline(deckId: String)
   case Help
+  /** A read-only list (`*Buffer List*`, `*Notes*`): RET opens the name at the end of the line. */
+  case Menu(kind: String)
+  /** The `*shell*` buffer: RET on a `$ ` line runs it with the built-in filters. */
+  case ShellBuf
 
 final case class Snap(text: String, point: Int)
 
@@ -24,7 +28,14 @@ final case class Buf(
     global: Int = 2,
     emacsState: Boolean = false,
     readOnly: Boolean = false,
-    goal: Option[Int] = None
+    goal: Option[Int] = None,
+    marks: Map[Char, Int] = Map.empty,
+    changes: Vector[Int] = Vector.empty,
+    changeIdx: Int = 0,
+    lineUndo: Option[(Int, String)] = None,
+    lastVisual: Option[(VState, Int, Int)] = None,
+    markRing: List[Int] = Nil,
+    foldLevel: Int = 0
 ):
   def modified: Boolean    = !readOnly && text != saved
   def lines: Vector[String] = Text.lines(text)
@@ -32,14 +43,22 @@ final case class Buf(
   def isOrg: Boolean        = true
 
 enum VState:
-  case Normal, Insert, Visual, VisualLine
+  case Normal, Insert, Visual, VisualLine, VisualBlock, Replace
 
 enum MiniKind:
   case Ex, MX, SwitchBuffer, FindNote, RenameNote
   case Search(forward: Boolean)
-  case ISearch(forward: Boolean, origin: Int)
+  case ISearch(forward: Boolean, origin: Int, regex: Boolean = false)
+  /** Any other prompt; `Keys.promptDone` acts on it by id. */
+  case Prompt(id: String)
 
-final case class Mini(kind: MiniKind, prompt: String, input: String = "", sel: Int = 0)
+/**
+ * The minibuffer. `target` says where a chosen buffer opens: 0 this window, 1 another window,
+ * 2 another window without selecting it, 3 instead of this buffer (find-alternate-file), 4 another
+ * window read-only. `hist` walks the history with M-p / M-n; `ok` is the last input an I-search found.
+ */
+final case class Mini(kind: MiniKind, prompt: String, input: String = "", sel: Int = 0, target: Int = 0, hist: Int = -1,
+                      ok: String = "", data: List[String] = Nil)
 
 /** What the editor knows about the vault: notes to open and decks whose outline can be edited. */
 final case class Catalog(notes: List[Note] = Nil, decks: List[(String, String)] = Nil, outline: String => String = _ => "")
@@ -52,8 +71,49 @@ enum Effect:
   case ApplyOutline(deckId: String, text: String)
   case OpenLink(target: String)
   case Clipboard(text: String)
+  /** Scroll window `win` (a [[Win]] id); the host knows how tall it is. */
+  case Scroll(win: Int, to: ScrollTo)
+  /** Put the system clipboard, which can only be read asynchronously (`"+p`). */
+  case PasteClipboard(after: Boolean, count: Int)
 
-final case class Kill(text: String = "", linewise: Boolean = false)
+enum ScrollTo:
+  /** Positive scrolls the text up (C-e), negative down (C-y). */
+  case Lines(n: Int)
+  case Pages(n: Int)
+  case Top, Center, Bottom
+  /** Horizontal scroll by columns when lines are not wrapped (zl, zh, C-x <, C-x >). */
+  case Cols(n: Int)
+  case ColStart, ColEnd
+
+/** A killed or yanked piece of text; `block` for rectangles and Vim visual-block yanks. */
+final case class Kill(text: String = "", linewise: Boolean = false, block: Boolean = false)
+
+/** A window: which buffer it shows and its own cursor. The selected window's cursor lives in its buffer. */
+final case class Win(id: Int, buf: Int, point: Int = 0)
+
+/** How windows tile the editor: `side` splits are side by side (C-x 3), others stacked (C-x 2). */
+enum Layout:
+  case Leaf(id: Int)
+  case Split(side: Boolean, a: Layout, b: Layout, ratio: Double = 0.5)
+
+  def leaves: Vector[Int] = this match
+    case Leaf(id)          => Vector(id)
+    case Split(_, a, b, _) => a.leaves ++ b.leaves
+
+/** Emacs's prefix argument: `C-u` (×4 each), `C-u 12`, `M-5`, `M--`. */
+final case class UArg(digits: String = "", neg: Boolean = false, cu: Int = 0):
+  def value: Int =
+    val base = if digits.nonEmpty then digits.take(6).toInt else if cu > 0 then math.pow(4, cu).toInt else 1
+    if neg then -base else base
+  def label: String =
+    (if cu > 0 && digits.isEmpty then List.fill(cu)("C-u").mkString(" ") else "C-u") + (if neg then " -" else "") + (if digits.nonEmpty then s" $digits" else "") + "-"
+
+/** An interactive replace in progress (M-%, C-M-%, :s///c). */
+final case class QR(pat: String, rep: String, regex: Boolean, end: Int, count: Int, cur: (Int, Int), back: List[Int],
+                    vim: Boolean, perLine: Boolean, lastLine: Int = -1)
+
+/** A command waiting for one more key, such as a register name or M-z's character. */
+final case class Await(prompt: String, k: (Ed, String) => Ed)
 
 final case class Ed(
     bufs: Vector[Buf],
@@ -62,7 +122,6 @@ final case class Ed(
     evil: Boolean = true,
     vs: VState = VState.Normal,
     pending: List[String] = Nil,
-    kill: Kill = Kill(),
     mini: Option[Mini] = None,
     message: String = "",
     search: Option[(String, Boolean)] = None,
@@ -79,9 +138,57 @@ final case class Ed(
     lastCmd: String = "",
     prevCmd: String = "",
     now: Long = 0L,
-    tzMinutes: Int = 0
+    tzMinutes: Int = 0,
+    ring: Vector[Kill] = Vector.empty,
+    yank: Option[(Int, Int, Int)] = None,
+    regs: Map[Char, Kill] = Map.empty,
+    posRegs: Map[Char, (String, Int)] = Map.empty,
+    reg: Option[Char] = None,
+    gmarks: Map[Char, (String, Int)] = Map.empty,
+    jumps: Vector[(String, Int)] = Vector.empty,
+    jumpIdx: Int = 0,
+    tags: List[(String, Int)] = Nil,
+    wins: Vector[Win] = Vector(Win(0, 0)),
+    sel: Int = 0,
+    layout: Layout = Layout.Leaf(0),
+    prevWin: Int = 0,
+    views: Map[Int, (Int, Int)] = Map.empty,
+    uarg: Option[UArg] = None,
+    lastCommand: String = "",
+    kmacro: Option[(Option[Char], Vector[String])] = None,
+    lastKbd: Vector[String] = Vector.empty,
+    macros: Map[Char, Vector[String]] = Map.empty,
+    named: Map[String, Vector[String]] = Map.empty,
+    lastAt: Option[Char] = None,
+    executing: Int = 0,
+    qr: Option[QR] = None,
+    await: Option[Await] = None,
+    describing: Option[List[String]] = None,
+    abbrevs: Map[String, String] = Map.empty,
+    abbrevMode: Boolean = false,
+    dabbrev: Option[(Int, Int, String, List[String])] = None,
+    fillColumn: Int = 70,
+    fillPrefix: String = "",
+    history: Map[String, Vector[String]] = Map.empty,
+    lastEx: String = "",
+    lastComplex: Option[(String, String)] = None,
+    lastSub: Option[(String, String, String)] = None,
+    lastInsert: String = "",
+    exMode: Boolean = false,
+    recenter: Int = 0,
+    replaced: List[Option[Char]] = Nil,
+    blockInsert: Option[(Int, Int, Int, Int, Boolean)] = None,
+    blockDollar: Boolean = false,
+    insStart: Int = 0,
+    cmdCount: Int = 0
 ):
   def buf: Buf             = bufs(cur)
+  /** The newest kill (Vim's unnamed register, Emacs's C-y). */
+  def kill: Kill           = ring.headOption.getOrElse(Kill())
+  def winId: Int           = wins(sel).id
+  /** Windows with the selected one's buffer and cursor written back. */
+  def synced: Ed           = copy(wins = wins.updated(sel, wins(sel).copy(buf = cur, point = buf.point)))
+  def argN: Int            = uarg.fold(1)(_.value)
   def emacsKeys: Boolean   = !evil || buf.emacsState
   def withBuf(f: Buf => Buf): Ed = copy(bufs = bufs.updated(cur, f(buf)))
   def msg(m: String): Ed   = copy(message = m)
@@ -96,8 +203,10 @@ final case class Ed(
       vs match
         case VState.Normal     => "<N>"
         case VState.Insert     => "<I>"
-        case VState.Visual     => "<V>"
-        case VState.VisualLine => "<VL>"
+        case VState.Visual      => "<V>"
+        case VState.VisualLine  => "<VL>"
+        case VState.VisualBlock => "<VB>"
+        case VState.Replace     => "<R>"
 
   /** Selected range [a, b) to highlight: Vim visual selections or the active Emacs region. */
   def selection: Option[(Int, Int)] =
@@ -117,15 +226,34 @@ final case class Ed(
           }
         case _ => None
 
+  /** Vim visual-block rectangle: lines l1..l2, columns [c1, c2). */
+  def blockRect: Option[(Int, Int, Int, Int)] =
+    if emacsKeys || vs != VState.VisualBlock then None
+    else buf.mark.map { m =>
+      val (l1, l2, c1, c2) = Fmt.rect(buf.text, m, buf.point)
+      (l1, l2, c1, if blockDollar then Int.MaxValue / 2 else c2 + 1)
+    }
+
+  /** Every selected range, one per line for a visual block. */
+  def selRanges: Vector[(Int, Int)] = blockRect match
+    case Some((l1, l2, c1, c2)) =>
+      val t = buf.text
+      (l1 to l2).toVector.map { l =>
+        val s = Text.lineOffset(t, l)
+        val e = Text.lineEnd(t, s)
+        (math.min(s + c1, e), s + math.min(c2, e - s))
+      }.filter((a, b) => b > a)
+    case None => selection.toVector
+
   /** Whether the cursor should be drawn as a block (Vim normal/visual) or a bar. */
-  def blockCursor: Boolean = !emacsKeys && vs != VState.Insert
+  def blockCursor: Boolean = !emacsKeys && vs != VState.Insert && vs != VState.Replace
 
 object Ed:
   val ScratchId = "scratch"
 
   val ScratchWelcome: String =
     """#+TITLE: *scratch*
-      |# Notes here are encrypted with the rest of your vault. SPC h (or C-c SPC h) for help.
+      |# Notes here are encrypted with the rest of your vault. SPC h h (or C-h ?) for help, SPC h k (C-h k) to ask what a key does.
       |
       |* Ideas
       |- [ ] Turn this list into cards
@@ -134,16 +262,42 @@ object Ed:
 
   def initial(catalog: Catalog, evil: Boolean, now: Long): Ed =
     val body = catalog.notes.find(_.id == ScratchId).map(_.body).getOrElse(ScratchWelcome)
-    Ed(Vector(Buf("*scratch*", Source.Scratch, body, saved = body)), evil = evil, catalog = catalog, now = now)
+    val abbrevs = parseAbbrevs(catalog.notes.find(_.title == AbbrevNote).map(_.body).getOrElse(""))
+    Ed(Vector(Buf("*scratch*", Source.Scratch, body, saved = body)), evil = evil, catalog = catalog, now = now,
+      abbrevs = abbrevs, abbrevMode = abbrevs.nonEmpty)
+
+  /** Abbrevs are kept in this note (encrypted with the vault), one `name<TAB>expansion` per line. */
+  val AbbrevNote = "abbrev_defs"
+
+  def parseAbbrevs(body: String): Map[String, String] =
+    body.linesIterator.filterNot(l => l.startsWith("#") || l.trim.isEmpty).flatMap { l =>
+      l.split("\t", 2) match
+        case Array(k, v) if k.trim.nonEmpty => Some(k.trim -> v.replace("\\n", "\n"))
+        case _ => None
+    }.toMap
+
+  /** Write the abbrev table back to its note. */
+  def saveAbbrevs(ed: Ed): Ed =
+    val body = (s"#+TITLE: $AbbrevNote" :: "# Abbrevs for the scratch editor: name, a tab, then the expansion. C-x a g defines one." ::
+      ed.abbrevs.toList.sortBy(_._1).map((k, v) => s"$k\t${v.replace("\n", "\\n")}")).mkString("\n")
+    val existing = ed.catalog.notes.find(_.title == AbbrevNote)
+    val id = existing.map(_.id).getOrElse(Ids.next())
+    val note = Note(id, AbbrevNote, body, existing.map(_.createdAt).getOrElse(ed.now), ed.now)
+    val e = ed.copy(catalog = ed.catalog.copy(notes = ed.catalog.notes.filterNot(_.id == id) :+ note)).emit(Effect.SaveNote(id, AbbrevNote, body))
+    // keep an open abbrev_defs buffer in step
+    e.copy(bufs = e.bufs.map(b => if b.source == Source.NoteSrc(id) && !b.modified then b.copy(text = body, saved = body, point = math.min(b.point, body.length)) else b))
 
   def noteName(n: Note): String = if n.id == ScratchId then "*scratch*" else s"${n.title}.org"
   def outlineName(deck: String): String = s"*outline: $deck*"
 
   // ---- buffers ------------------------------------------------------------------------------------
 
-  def switchTo(ed: Ed, i: Int): Ed =
+  def switchTo(ed: Ed, i: Int, jump: Boolean = true): Ed =
     if i == ed.cur || i < 0 || i >= ed.bufs.length then ed
-    else ed.copy(cur = i, prev = ed.cur, vs = VState.Normal, pending = Nil).withBuf(b => b.copy(mark = None))
+    else
+      val e0 = if jump then pushJump(ed) else ed
+      val e1 = e0.copy(cur = i, prev = ed.cur, vs = VState.Normal, pending = Nil)
+      e1.copy(wins = e1.wins.updated(e1.sel, e1.wins(e1.sel).copy(buf = i))).withBuf(b => b.copy(mark = None))
 
   def findBuffer(ed: Ed, name: String): Option[Int] = ed.bufs.indexWhere(_.name == name) match
     case -1 => None
@@ -208,12 +362,15 @@ object Ed:
       if e1.buf.source == Source.Scratch then e1.msg("Can't kill the last buffer") else scratch(e1).pipe(e => killAt(e, 0))
     else killAt(e1, e1.cur)
 
-  private def killAt(ed: Ed, i: Int): Ed =
+  private[ed] def killAt(ed0: Ed, i: Int): Ed =
+    val ed = ed0.synced
     val name = ed.bufs(i).name
     val rest = ed.bufs.patch(i, Nil, 1)
-    val target = if ed.prev != i && ed.prev < ed.bufs.length then ed.prev else 0
-    val nt = if target > i then target - 1 else math.min(target, rest.length - 1)
-    ed.copy(bufs = rest, cur = nt, prev = nt, vs = VState.Normal).msg(s"Killed $name")
+    val target = if ed.prev != i && ed.prev < ed.bufs.length then ed.prev else if i == 0 then 1 else 0
+    val nt = math.max(0, if target > i then target - 1 else math.min(target, rest.length - 1))
+    val curAfter = if ed.cur == i then nt else if ed.cur > i then ed.cur - 1 else ed.cur
+    val wins = ed.wins.map(w => if w.buf == i then w.copy(buf = nt, point = rest.lift(nt).fold(0)(_.point)) else if w.buf > i then w.copy(buf = w.buf - 1) else w)
+    ed.copy(bufs = rest, cur = curAfter, prev = nt, vs = VState.Normal, wins = wins).msg(s"Killed $name")
 
   def cycleBuffer(ed: Ed, dir: Int): Ed = switchTo(ed, (ed.cur + dir + ed.bufs.length) % ed.bufs.length)
 
@@ -287,7 +444,20 @@ object Ed:
         val delta = Text.lineCount(t) - Text.lineCount(b.text)
         val folds = b.folds.flatMap(f => if f <= line then Some(f) else if f + delta > line then Some(f + delta) else None)
         val undo  = if snapshot then (Snap(b.text, b.point) :: b.undo).take(200) else b.undo
-        ed.withBuf(_.copy(text = t, point = math.max(0, math.min(p, t.length)), undo = undo, redo = Nil, folds = folds, goal = None))
+        val dlen  = t.length - b.text.length
+        def sh(x: Int) = if x <= firstDiff then x else math.max(firstDiff, math.min(t.length, x + dlen))
+        val marks = b.marks.map((k, v) => k -> sh(v)) + ('.' -> firstDiff) + ('[' -> firstDiff) + (']' -> math.max(firstDiff, math.min(t.length, firstDiff + math.max(0, dlen) - 1).max(firstDiff)))
+        val changes =
+          if b.changes.lastOption.exists(c => Text.lineIndex(b.text, math.min(c, b.text.length)) == line) then b.changes.dropRight(1) :+ firstDiff
+          else (b.changes :+ firstDiff).takeRight(100)
+        val lineUndo =
+          if delta != 0 then None
+          else if b.lineUndo.exists(_._1 == line) then b.lineUndo
+          else Some((line, Text.lines(b.text)(line)))
+        val wins = ed.wins.zipWithIndex.map((w, i) => if i != ed.sel && w.buf == ed.cur then w.copy(point = sh(w.point)) else w)
+        val gmarks = ed.gmarks.map((k, v) => if v._1 == b.name then k -> (v._1, sh(v._2)) else k -> v)
+        ed.copy(wins = wins, gmarks = gmarks, yank = None).withBuf(_.copy(text = t, point = math.max(0, math.min(p, t.length)), undo = undo, redo = Nil,
+          folds = folds, goal = None, marks = marks, changes = changes, changeIdx = changes.length, lineUndo = lineUndo))
 
   def replace(ed: Ed, a: Int, b: Int, s: String, point: Int, snapshot: Boolean = true): Ed =
     edit(ed, buf => (buf.text.substring(0, a) + s + buf.text.substring(b), point), snapshot)
@@ -322,9 +492,65 @@ object Ed:
       if l < hid.length && hid(l) then ed.withBuf(_.copy(folds = b.folds.filterNot(f => f < l && Org.subtreeEnd(ls, f) > l)))
       else ed
 
-  def setKill(ed: Ed, text: String, linewise: Boolean, append: Boolean = false): Ed =
-    val k = if append then Kill(ed.kill.text + text, linewise) else Kill(text, linewise)
-    ed.copy(kill = k).emit(Effect.Clipboard(k.text))
+  /**
+   * Record killed or yanked text: the Emacs kill ring and Vim's registers. A register named with
+   * `"x` (in `ed.reg`) gets it too: `a`-`z` set, `A`-`Z` append, `_` throws it away. Unnamed yanks
+   * also fill `"0`; deletions fill `"1`-`"9` (whole lines) or `"-` (within a line).
+   */
+  def setKill(ed: Ed, text: String, linewise: Boolean, append: Boolean = false, yank: Boolean = false, block: Boolean = false): Ed =
+    ed.reg match
+      case Some('_') => ed
+      case r =>
+        val k0 = Kill(text, linewise, block)
+        val ring =
+          if append && ed.ring.nonEmpty && r.isEmpty then ed.ring.updated(0, Kill(ed.ring(0).text + text, linewise, block))
+          else (k0 +: ed.ring).take(60)
+        var regs = ed.regs
+        r match
+          case Some(c) if c.isLower || c.isDigit => regs += c -> k0
+          case Some(c) if c.isUpper =>
+            val lc = c.toLower
+            regs += lc -> regs.get(lc).fold(k0)(o => Kill(o.text + (if o.linewise && !o.text.endsWith("\n") then "\n" else "") + text, o.linewise || linewise))
+          case _ =>
+            if yank then regs += '0' -> k0
+            else if linewise || text.contains('\n') then
+              regs = (9 to 2 by -1).foldLeft(regs)((m, i) => m.get(('0' + i - 1).toChar).fold(m - ('0' + i).toChar)(v => m + (('0' + i).toChar -> v))) + ('1' -> k0)
+            else regs += '-' -> k0
+        val e = ed.copy(ring = ring, regs = regs)
+        if r.forall(c => c == '"' || c == '+' || c == '*') then e.emit(Effect.Clipboard(ring.head.text)) else e
+
+  /** Contents of a Vim register (`None` for empty ones and for the clipboard, which is read asynchronously). */
+  def getReg(ed: Ed, c: Char): Option[Kill] = c match
+    case '"'                          => ed.ring.headOption
+    case x if x.isLower || x.isDigit || x == '-' => ed.regs.get(x)
+    case x if x.isUpper               => ed.regs.get(x.toLower)
+    case '.'                          => Some(Kill(ed.lastInsert)).filter(_.text.nonEmpty)
+    case '/'                          => ed.search.map(s => Kill(s._1))
+    case ':'                          => Some(Kill(ed.lastEx)).filter(_.text.nonEmpty)
+    case '%'                          => Some(Kill(ed.buf.name))
+    case '#'                          => ed.bufs.lift(ed.prev).map(b => Kill(b.name))
+    case _                            => None
+
+  // ---- jumps and marks ------------------------------------------------------------------------------
+
+  /** Remember where we are before a jump (for C-o, C-i and the `` ` `` mark). */
+  def pushJump(ed: Ed): Ed =
+    val b = ed.buf
+    val here = (b.name, b.point)
+    val line = b.line
+    val kept = ed.jumps.filterNot((n, p) => n == b.name && Text.lineIndex(b.text, math.min(p, b.text.length)) == line)
+    val js = (kept :+ here).takeRight(100)
+    ed.copy(jumps = js, jumpIdx = js.length).withBuf(x => x.copy(marks = x.marks + ('\'' -> x.point)))
+
+  /** Go to a position in a named buffer, reopening it if it was closed. */
+  def goPos(ed: Ed, name: String, pos: Int): Ed =
+    if name == ed.buf.name then moveTo(ed, pos)
+    else
+      findBuffer(ed, name) match
+        case Some(i) => switchTo(ed, i, jump = false).pipe(e => moveTo(e, math.min(pos, e.buf.text.length)))
+        case None =>
+          val known = ed.catalog.notes.exists(n => noteName(n) == name) || name == "*scratch*"
+          if known then openByName(ed, name).pipe(e => moveTo(e, math.min(pos, e.buf.text.length))) else ed.msg(s"Buffer $name is gone")
 
   /** Move by `n` visible lines keeping the goal column. */
   def lineMove(ed: Ed, n: Int): Ed =

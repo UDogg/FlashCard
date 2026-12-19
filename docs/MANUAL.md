@@ -498,7 +498,8 @@ or reading and editing a deck as text.
 | **Alt+X** (when closed) | Open (inside the editor Alt+X is `M-x`) |
 | ✎ in the top bar, **Scratch notes** in the menu, or the palette | Open |
 | Palette → *Note: title* | Open straight to that note |
-| `:q`, `ZZ`, `SPC q`, `C-x C-c`, ✕, clicking outside | Save every note and close |
+| `SPC q`, `C-x C-c`, ✕, clicking outside | Save every note and close |
+| `:q`, `ZZ`, `C-w q` | Close the window; in the last window, save every note and close |
 | `ZQ`, `:q!` | Close without saving the current buffer's last changes |
 
 It reopens on the buffer you left. On touch screens the tab bar has **Esc**, **Tab** and **C-z**
@@ -508,12 +509,13 @@ buttons; tap the text to place the cursor.
 
 - **`*scratch*`**: always there, saved in the vault.
 - **Notes** (`title.org`): create with `SPC b N`, `SPC n n`, `:e name`, `C-x C-f name`. Rename with
-  `SPC f r`, `:rename`, `C-x C-w`; a `#+TITLE:` line also sets the name. Delete with `SPC f D` or
-  `:delete`.
+  `SPC f r`, `:rename`, `C-x C-w`; a `#+TITLE:` line also sets the name. Delete with `SPC f D`,
+  `:Delete` or `:rm` (`:delete` deletes lines, as in Vim).
 - **`*outline: Deck*`**: every deck (and *All decks*) as [Outline](#10-outline-org-mode) text. Edit
   it, then `:w` / `C-x C-s` / `C-c C-c` to **apply it to your cards**. The buffer reloads with the
   new IDs.
-- **`*help*`**: the full key reference as a foldable Org document (`SPC h`, `?` button). `q` closes it.
+- **`*help*`**: the full key reference as a foldable Org document (`SPC h h`, `C-h ?`, `?` button). `q` closes it.
+- **`*Notes*`**, **`*Buffer List*`**, **`*Registers*`**, **`*Marks*`**, **`*Lookup*`**, **`*Shell Command Output*`**: read-only lists; `RET` opens the entry, `q` closes them.
 
 Notes are **encrypted with the vault**, sync with GitHub, merge across devices (newest edit wins, a
 delete on any device sticks), and appear in the command palette. They save about 1.5 seconds after
@@ -537,124 +539,760 @@ words can come in any order.
 - **`C-c v`** or **`SPC t e`**: Vim keys off / on *everywhere* (your choice is remembered).
 - In the browser `M-` means **Alt** (Option on a Mac) and `C-` means **Ctrl**.
 
-### Leader keys (`SPC` in normal state, `M-SPC` in insert, `C-c SPC` with Emacs keys)
+### Split windows
 
-Press the leader and wait: a which-key panel lists the next keys.
+Show two buffers side by side, or the same note twice, each with its own cursor.
 
-| Keys | Does | Keys | Does |
+| Vim keys | Emacs keys | Ex | Does |
 |---|---|---|---|
-| `SPC SPC`, `SPC .`, `SPC f f`, `SPC n f` | Find a note | `SPC ,`, `SPC <`, `SPC b b` | Switch buffer |
-| `SPC TAB`, ``SPC ` `` | Previous buffer | `SPC x`, `SPC b x` | `*scratch*` |
-| `SPC /`, `SPC s s` | Search the buffer | `SPC :` | `M-x` |
-| `SPC b k`, `SPC b d` | Close buffer | `SPC b n` / `SPC b p` | Next / previous buffer |
-| `SPC b N`, `SPC n n`, `SPC o c` | New note | `SPC b s`, `SPC f s` | Save |
-| `SPC b S` | Save all | `SPC b r`, `SPC f r` | Rename note |
-| `SPC f D` | Delete note | `SPC t e` | Vim keys on / off |
-| `SPC t l` | Line numbers | `SPC t v` | Wrap long lines |
-| `SPC t r` | Read-only | `SPC m t` | Cycle TODO |
-| `SPC m x`, `SPC m a`, `SPC m b a` | `C-c C-c` (checkbox, table, apply) | `SPC m h` | New heading / item |
-| `SPC m o` | Open link | `SPC m d t` | Insert today's date |
-| `SPC m s h` / `l` | Promote / demote subtree | `SPC m s k` / `j` | Move subtree up / down |
-| `SPC h`, `SPC ?` | Help | `SPC q`, `SPC q q` | Save all and close |
+| `C-w v`, `SPC w v` | `C-x 3` | `:vs [note]` | Split to the right |
+| `C-w s`, `SPC w s` | `C-x 2` | `:sp [note]` | Split below |
+| `C-w w`, `C-w h/j/k/l` | `C-x o` | `:wincmd w` | Go to the next / a neighbouring window (or click it) |
+| `C-w c`, `C-w q` | `C-x 0` | `:close`, `:q` | Close this window (`:q` in the last window closes the editor) |
+| `C-w o` | `C-x 1` | `:only` | Close the other windows |
+| `C-w =`, `C-w + - < >` | `C-x +`, `C-x ^ { }` | | Balance / resize |
+| `C-w x`, `C-w r`, `C-w H/J/K/L` | | | Swap, rotate, move a window to an edge |
+| | `C-x 4 b`, `C-x 4 f`, `C-M-v` | | Buffer or note in the other window; scroll the other window |
 
-### Vim keys (normal and visual state)
-
-| Group | Keys |
-|---|---|
-| Move | `h j k l`, arrows, `w b e W B E ge`, `0 ^ $ g_`, `gg G` (with a count: go to line), `{ }`, `%`, `+ -`, `C-d C-u` (half page), `C-f C-b` (page) |
-| Find on line | `f t F T` + character, `;` and `,` to repeat |
-| Search | `/` and `?` (lowercase = case-insensitive; Vim regex `\(…\)`, `\|`, `\<word\>` works), `n N`, `*` `#` (word under cursor), `ESC` clears highlighting |
-| Operators | `d` delete, `c` change, `y` copy, `>` `<` indent (on headings: demote / promote), `g~` `gu` `gU` case. Each one with any motion or text object, e.g. `dw`, `c$`, `y}`, `>j` |
-| Doubled | `dd cc yy >> << g~~ guu gUU` (with counts: `3dd`) |
-| Text objects | `iw aw iW aW`, `i" a" i' a' i\` a\``, `i( a( ib`, `i[ a[`, `i{ a{ iB`, `i< a<`, `ip ap` |
-| Single-key edits | `x X s S D C Y` (Y = to end of line), `r`+char, `J` `gJ` join, `~` toggle case, `p P` paste |
-| Insert | `i a I A o O` (o/O keep the indentation), `ESC` or `C-[` back to normal |
-| Visual | `v` characters, `V` lines, `o` other end; then `d x y c s > < ~ u U J p`, `gc` comment, `:` for a range, `i`/`a` + object to select it |
-| Undo / repeat | `u`, `C-r`, `.` repeats the last change (including what you typed), counts everywhere |
-| Comment | `gcc` toggles `# ` on the line, `gc` on a visual selection |
-| Folding (Org) | `TAB` cycle heading, `S-TAB` cycle buffer, `za` toggle, `zc` close, `zo` open, `zR` open all, `zM` overview |
-| Other | `RET` Org "do what I mean" (tick a checkbox, follow a link, cycle TODO), `gx` open link, `ZZ` save and close, `ZQ` close, `q` closes `*help*` |
-
-**Ex commands (`:`)**
-
-| Command | Does |
-|---|---|
-| `:w`, `:wa`, `:q`, `:wq`, `:x`, `:q!` | Save, save all, close (saves), close without saving |
-| `:e name`, `:new name` | Open or create a note |
-| `:b name`, `:ls`, `:bn`, `:bp`, `:bd` | Buffers |
-| `:42` | Go to line 42 |
-| `:s/old/new/`, `:s/old/new/g`, `:%s/…/…/g`, `:'<,'>s/…/…/gi` | Substitute: `&` = whole match, `\1` = group, `i` ignores case |
-| `:d`, `:3,7d` | Delete lines |
-| `:sort`, `:'<,'>sort` | Sort lines |
-| `:noh` | Clear search highlighting |
-| `:set nu` / `nonu`, `wrap` / `nowrap`, `ro` / `noro` | Options |
-| `:rename name`, `:delete` | Rename / delete the note |
-| `:scratch`, `:help`, `:emacs` | `*scratch*`, help, toggle Vim keys |
-
-### Emacs keys (Emacs state, and typing in Vim's insert state)
-
-| Keys | Does |
-|---|---|
-| `C-f C-b C-n C-p`, arrows | Move by character / line |
-| `C-a` | First non-blank character; again for column 0 |
-| `C-e`, `M-f`, `M-b`, `M-<`, `M->`, `M-{`, `M-}` | End of line, words, buffer start / end, paragraphs |
-| `C-v`, `M-v`, PageUp/PageDown | Page down / up |
-| `C-d`, Delete, `DEL`, `C-h` | Delete forward / backward |
-| `M-d`, `M-DEL` | Kill word forward / backward |
-| `C-k` | Kill to end of line (again to append the next line) |
-| `C-SPC`, then move | Select (set mark); `C-x C-x` swaps point and mark, `C-x h` selects all |
-| `C-w`, `M-w` | Kill (cut) region, or the previous word; copy region, or the whole line |
-| `C-y` | Paste the last kill |
-| `C-/`, `C-_`, `C-x u` / `C-?` | Undo / redo |
-| `C-s`, `C-r` | Incremental search (again for the next / previous match, `RET` to stop, `C-g` to go back) |
-| `C-o`, `C-S-o` | Open a line below / above |
-| `M-p`, `M-n` | Move the line up / down |
-| `C-,` | Duplicate the line |
-| `C-t` | Swap two characters |
-| `M-u`, `M-l`, `M-c` | Upper / lower / capitalise word |
-| `C-x C-s`, `C-x s` | Save, save all |
-| `C-x b`, `C-x C-b`, `C-x C-f`, `C-x k`, `C-x C-w` | Switch, find / create, close, rename |
-| `C-x ←` / `C-x →`, `C-c b` | Previous / next buffer, toggle last buffer |
-| `C-x C-c`, `C-x 0` | Save all and close |
-| `M-x` | Run any command by name (with descriptions) |
-| `C-c T` | Insert a `(20261218-143012)` timestamp |
-| `C-g` | Cancel anything |
-
-Every `C-x …` and `C-c …` binding also works from Vim's normal state.
-
-### Org mode (in every buffer)
-
-| Keys (Vim / Emacs) | Does |
-|---|---|
-| `TAB` on a heading | Cycle: folded → children → whole subtree |
-| `S-TAB` | Cycle the buffer: overview → contents → show all |
-| `M-RET` | New item (in a list, keeps `[ ]` checkboxes and numbering) or heading of the same level |
-| `C-RET` | New heading after the whole subtree |
-| `M-h` / `M-l` or `M-←` / `M-→` | Promote / demote the heading (indent a list item) |
-| `M-H` / `M-L` or `M-S-←` / `M-S-→` | Promote / demote the whole subtree |
-| `M-k` / `M-j` or `M-↑` / `M-↓` | Move the subtree up / down past its sibling |
-| `C-c C-t`, `S-→`, `S-←` | Cycle `TODO` → `DONE` → none (`SPC m t`) |
-| `S-↑` / `S-↓` | Priority `[#A]` `[#B]` `[#C]` |
-| `C-c C-c` | Tick a checkbox and update the heading's `[1/3]` or `[33%]` counter; align a table; in an outline buffer, apply it |
-| `TAB` in a table | Align the table and go to the next cell (adds a row at the end). Start a table with `\| a \| b \|` and a `\|-` rule line |
-| `C-c C-o`, `gx`, `RET` | Follow the link: `[[Other note]]` opens it, `[[https://…][text]]` opens the page, other targets search your cards |
-| `C-c .` | Insert `<2026-12-18 Fri>` |
-
-Org syntax is highlighted: heading levels, `TODO`/`DONE`, tags, `[#A]`, `[2/5]` counters, `#+TITLE:`
-and other keywords, drawers, `# comments`, `#+begin_src … #+end_src` blocks, lists, checkboxes,
-tables, timestamps, links, and `*bold*` `/italic/` `=verbatim=` `~code~` `+strike+` `_underline_`.
-Folded headings end with `…`.
-
-### Minibuffer
-
-`:`, `/`, `M-x`, the buffer switcher and the note finder all use the bottom line. `TAB` completes,
-`C-n`/`C-p` or ↓/↑ move, `RET` accepts, `ESC`/`C-g` cancels, `C-w` deletes a word, `C-u` clears. Paste
-works there too.
+Vim splits move the cursor to the new window; Emacs splits leave it where it was. Up to 8 windows.
+`SPC b 3` is not a binding; `SPC w v` (or `C-w v`) is the Doom key for a side-by-side split.
 
 ### Mode line
 
-`<N>` state · `**` modified (`%%` read-only, `--` saved) · buffer name · line:column and position ·
-`Org` · a hint for the next useful key.
+Each window has its own mode line: state (`<N>` `<I>` `<V>` `<VL>` `<VB>` `<R>`, `<E>` after `C-z`,
+`Emacs` with Vim keys off) · `**` modified (`%%` read-only, `--` saved) · buffer name · line:column
+and position · `Org` (`Org Abbrev` with abbrev mode on) · `recording @q` or `Def` while a macro is being
+recorded · the pending prefix argument · a hint. The selected window's mode line is brighter.
+
+### Everything you can't do in a browser, and what happens instead
+
+| On the Emacs / Vim cards | Here |
+|---|---|
+| Shell commands (`M-!`, `M-\|`, `:!`, `:r !cmd`, `:{range}!cmd`) | Built-in text tools you can pipe: `sort uniq tac rev nl head tail wc grep tr cut column fmt sed seq shuf bc echo date ls cat`. `M-! help` lists them |
+| Lisp (`M-:`, `C-x C-e`, `C-M-x`) | A calculator: `+ - * / % ^`, brackets, `sqrt sin cos tan log ln exp abs floor ceil round min max pi e` |
+| Tags tables (`M-.`, `M-,`) | `M-.` follows an Org link or jumps to a heading that names the word; `M-,` jumps back |
+| Dired (`C-x d`) | `*Notes*`: your notes, newest first; `RET` opens one |
+| Frames (`C-x 5 …`) | Windows |
+| Spelling (`M-$`, `ispell`) | Your browser's own spell checker (right-click a word) |
+| Info (`C-h i`), customize, `global-set-key` | The `*help*` buffer; settings and bindings are fixed by design |
+| Suspend (`C-z` with Vim keys off) | Saves every note and hides the editor |
+| `C-s` / `C-q` terminal flow control | Not a terminal: `C-s` searches and `C-q` inserts the next key literally |
+| Ctrl+W, Ctrl+N, Ctrl+T (the browser keeps them) | `M-x kill-region` (or `ESC w` to copy); the arrow keys for `C-n`; `C-x C-t` or `M-t` |
+| Recover session | Nothing to recover: notes save themselves every 1.5 seconds |
+
+### Complete key reference
+
+This is the same text as the `*help*` buffer (`SPC h h`, `C-h ?`, the **?** button), generated from
+the editor's own key tables. Ask the editor about any single key with `SPC h k` / `C-h k`, find the key
+for a command with `SPC h w` / `C-h w`, and search commands with `SPC h a` / `C-h a`.
+
+#### Opening and closing
+
+- Ctrl+` or Alt+X anywhere in FlashVault opens the editor on the last buffer
+- SPC x (Vim) / C-c SPC x (Emacs) jumps to `*scratch*`
+- :q, ZZ and C-w q close the window; the last one saves every note and closes the editor (also SPC q, C-x C-c)
+- Notes are stored inside your encrypted vault and synced with it
+- Browsers keep Ctrl+W, Ctrl+N and Ctrl+T: use the arrows for C-n, M-x kill-region for C-w, ESC w for M-w if Alt is taken
+- ESC then a key is the same as Alt and the key in Emacs keys: ESC x is M-x, ESC C-f is C-M-f
+
+#### Vim and Emacs keys
+
+Vim keys are on by default, set up so you learn the Emacs keys along the way:
+- Normal and visual state are Vim, with a Doom-style SPC leader
+- Insert state uses Emacs keys: C-a/C-e line start/end, C-k kill to end,
+  C-n/C-p/C-f/C-b move, M-f/M-b words, C-y paste, C-w kill word, C-u to the line start,
+  C-r x inserts register x, C-v or C-q inserts the next key literally
+- C-z flips the current buffer to pure Emacs keys and back
+- C-c v (SPC t e) turns Vim keys off and on everywhere
+- M-SPC is the leader from insert state, C-c SPC the leader without Vim keys
+- Prefix arguments (Emacs keys): C-u (×4), C-u 12, M-5, M-- (negative); C-u 3 C-f moves 3, C-u 8 - types 8 dashes
+
+#### Windows
+
+Each window shows a buffer with its own cursor; the same note in two windows stays in step.
+- Emacs: C-x 2 below, C-x 3 right, C-x 0 close, C-x 1 only this one, C-x o next, C-x ^ / C-x } / C-x { / C-x + resize and balance
+- C-x 4 b, C-x 4 f, C-x 4 C-o, C-x 4 r, C-x 4 0: the same in another window; C-x 5 2 / 5 0 / 5 o: frames are windows here
+- C-M-v scrolls the other window (C-M-S-v back); click a window to select it
+- Ex: :sp [note], :vs [note], :new, :vnew, :close, :only, :wincmd C
+
+| Key | Does |
+|---|---|
+| `C-w s` | Split: new window below, cursor goes there |
+| `C-w v` | Split: new window to the right, cursor goes there |
+| `C-w n` | New note in a window below |
+| `C-w c` | Close this window |
+| `C-w q` | Close this window; the last one closes the editor |
+| `C-w o` | Close every other window |
+| `C-w w` | Next window |
+| `C-w W` | Previous window |
+| `C-w p` | The window you were in before |
+| `C-w t` | Top-left window |
+| `C-w b` | Bottom-right window |
+| `C-w h` | Window to the left |
+| `C-w j` | Window below |
+| `C-w k` | Window above |
+| `C-w l` | Window to the right |
+| `C-w H` | Move this window to the far left, full height |
+| `C-w J` | Move this window to the bottom, full width |
+| `C-w K` | Move this window to the top, full width |
+| `C-w L` | Move this window to the far right, full height |
+| `C-w x` | Swap buffers with the next window |
+| `C-w r` | Rotate buffers through the windows |
+| `C-w R` | Rotate buffers the other way |
+| `C-w =` | Make every window the same size |
+| `C-w +` | Taller |
+| `C-w -` | Shorter |
+| `C-w >` | Wider |
+| `C-w <` | Narrower |
+| `C-w _` | As tall as possible |
+| `C-w \|` | As wide as possible |
+
+#### Leader (SPC with Vim keys, M-SPC in insert, C-c SPC without Vim keys)
+
+| Key | Does |
+|---|---|
+| `SPC ,` | Switch buffer: open buffers, notes, deck outlines |
+| `SPC .` | Open or create a note |
+| `SPC /` | Search forward as you type |
+| `SPC :` | M-x |
+| `SPC ;` | Evaluate arithmetic (C-u: insert the result) |
+| `SPC <` | Switch buffer: open buffers, notes, deck outlines |
+| `SPC ?` | Vim → Emacs cheat sheet |
+| `SPC SPC` | Open or create a note |
+| `SPC TAB` | Toggle to the previous buffer |
+| SPC ` | Toggle to the previous buffer |
+| `SPC b B` | List buffers in another window; RET opens one |
+| `SPC b N` | Create a note |
+| `SPC b R` | Rename this note |
+| `SPC b S` | Save every modified note |
+| `SPC b b` | Switch buffer: open buffers, notes, deck outlines |
+| `SPC b d` | Close this buffer (saves it first) |
+| `SPC b i` | List buffers in another window; RET opens one |
+| `SPC b k` | Close this buffer (saves it first) |
+| `SPC b n` | Next buffer |
+| `SPC b p` | Previous buffer |
+| `SPC b r` | Throw away unsaved changes (Vim :e!) |
+| `SPC b s` | Save the note (or apply the deck outline) |
+| `SPC b x` | Open the *scratch* buffer |
+| `SPC f D` | Delete this note from the vault |
+| `SPC f R` | Rename this note |
+| `SPC f f` | Open or create a note |
+| `SPC f i` | Insert a whole note at point |
+| `SPC f r` | Rename this note |
+| `SPC f s` | Save the note (or apply the deck outline) |
+| `SPC h a` | List commands whose name or description matches |
+| `SPC h b` | Every key, in *help* |
+| `SPC h f` | Say what a command does and where it is |
+| `SPC h h` | Key reference (*help*) |
+| `SPC h k` | Say what a key does |
+| `SPC h m` | How the editor works, in *help* |
+| `SPC h t` | The key reference is the tutorial: *help* |
+| `SPC h w` | Say which keys run a command |
+| `SPC i r` | Show every register |
+| `SPC i s` | Expand the abbrev before point |
+| `SPC i y` | Choose any older kill to paste |
+| `SPC m a` | Toggle checkbox, align table, or apply outline |
+| `SPC m b a` | Toggle checkbox, align table, or apply outline |
+| `SPC m d t` | Insert today's date <2026-01-01 Thu> |
+| `SPC m h` | New item or heading below |
+| `SPC m o` | Follow the link at point |
+| `SPC m s h` | Promote the subtree |
+| `SPC m s j` | Move the subtree down |
+| `SPC m s k` | Move the subtree up |
+| `SPC m s l` | Demote the subtree |
+| `SPC m t` | Cycle TODO → DONE → none |
+| `SPC m x` | Toggle checkbox, align table, or apply outline |
+| `SPC n f` | Open or create a note |
+| `SPC n n` | Create a note |
+| `SPC o -` | List your notes, newest first (instead of a directory) |
+| `SPC o c` | Create a note |
+| `SPC o e` | Open *shell*, a buffer for the built-in commands |
+| `SPC o t` | Open *shell*, a buffer for the built-in commands |
+| `SPC q` | Save notes and close the editor |
+| `SPC s R` | Replace one match at a time: SPC yes, DEL no, ! all, ^ back, , replace and stay, . replace and stop, RET quit |
+| `SPC s j` | Show the jump list |
+| `SPC s r` | Show the marks |
+| `SPC s s` | Search forward as you type |
+| `SPC t a` | Expand abbrevs as you type |
+| `SPC t e` | Vim keys off / on everywhere |
+| `SPC t l` | Line numbers on / off |
+| `SPC t r` | Read-only on / off |
+| `SPC t v` | Wrap long lines on / off |
+| `SPC t w` | Wrap long lines on / off |
+| `SPC w d` | Close this window |
+| `SPC w m m` | Close every other window |
+| `SPC w u` | Make every window the same size |
+| `SPC x` | Open the *scratch* buffer |
+| `SPC w …` | the C-w window keys: SPC w v, SPC w s, SPC w w… |
+
+#### Vim normal state
+
+##### Motion
+
+| Key | Does |
+|---|---|
+| `h j k l` | Left, down, up, right (also the arrows, C-h, C-j, C-n, C-p) |
+| `w W` | Next word / WORD (WORD = anything between spaces) |
+| `b B` | Previous word / WORD |
+| `e E` | End of word / WORD |
+| `ge gE` | End of the previous word / WORD |
+| `0 ^ $` | Line start, first non-blank, line end |
+| `g_` | Last non-blank of the line |
+| `+ - _` | First non-blank of the next / previous / current line (also C-m) |
+| `\|` | Column N (3\| is column 3) |
+| `gg G` | First / last line, or line N (5G) |
+| `go` | Character N of the buffer |
+| `( )` | Previous / next sentence |
+| `{ }` | Previous / next paragraph |
+| `[[ ]]` | Previous / next Org heading ([] and ][ end of section) |
+| `[( ])` | Unmatched ( before / ) after; [{ ]} for braces |
+| `%` | Matching bracket |
+| `H M L` | Top, middle, bottom line of the window |
+| `gm gM` | Middle of the line |
+| `f F t T` | To / till a character on the line; ; repeats, , reverses |
+| `C-d C-u` | Half a screen down / up |
+| `C-f C-b` | A screen down / up |
+| `C-e C-y` | Scroll the window a line without moving the cursor |
+
+##### Search
+
+| Key | Does |
+|---|---|
+| `/ ?` | Search forward / backward (smartcase, Vim regexps) |
+| `n N` | Next / previous match |
+| `* #` | Search for the word under the cursor (g* g# without word boundaries) |
+| `gd gD` | First use of the word in this subtree / buffer |
+| `K` | Find every line in your notes that mentions the word |
+
+##### Marks and jumps
+
+| Key | Does |
+|---|---|
+| `m{a-z}` | Set a mark (A-Z work across buffers) |
+| `{a-z} | Jump to a mark (`` back to where you jumped from, `. last change, `^ last insert, `[ `] last change's ends, `< `> last selection) |
+| `'{a-z}` | Jump to a mark's line |
+| `C-o C-i` | Back / forward through the jump list |
+| `g; g,` | Back / forward through the change list |
+| `C-] C-t` | Follow the link at point / come back |
+| `C-^` | The alternate (previous) buffer (also C-6) |
+
+##### Operators
+
+| Key | Does |
+|---|---|
+| `d c y` | Delete, change, yank, followed by a motion or text object (dw, c$, yip); doubled for lines (dd) |
+| `> < =` | Indent, outdent (headings: demote, promote), reindent |
+| `g~ gu gU g?` | Toggle case, lowercase, uppercase, ROT13 |
+| `gq gw` | Refill to the text width (gw keeps the cursor) |
+| `!` | Filter lines through a built-in command: !ip then sort |
+
+##### Text objects
+
+| Key | Does |
+|---|---|
+| `iw aw iW aW` | A word / WORD (a… includes the space) |
+| `is as ip ap` | A sentence, a paragraph |
+| i" i' i` i( i[ i{ i< | Inside quotes or brackets (a… includes them; ib = i(, iB = i{) |
+
+##### Editing
+
+| Key | Does |
+|---|---|
+| `i a I A` | Insert before, after, at first non-blank, at line end |
+| `o O` | Open a line below / above |
+| `gi gI` | Insert where you last stopped / at column 0 |
+| `x X` | Delete the character under / before the cursor |
+| `s S` | Change a character / the line |
+| `D C Y` | Delete, change, yank to the line end |
+| `r R` | Replace one character / replace mode (DEL restores) |
+| `J gJ` | Join lines (gJ without a space) |
+| `~` | Toggle the case of the character |
+| `p P gp gP` | Paste after / before (g… leaves the cursor after the text) |
+| `"{reg}` | Use a register for the next delete, yank or paste: "ayy, "Ayy appends, "ap, "_d deletes for good, "+y the clipboard |
+| `u C-r U` | Undo, redo, undo every change on the line |
+| `.` | Repeat the last change |
+| `& g&` | Repeat the last :s on this line / every line |
+| `C-a g= g-` | Add 1 to the number at or after the cursor (g- subtracts; C-x is Emacs's prefix) |
+| `gcc` | Comment or uncomment the line |
+| `[SPC ]SPC` | Add blank lines above / below |
+
+##### Visual
+
+| Key | Does |
+|---|---|
+| `v V C-v` | Select characters, lines, a block (also C-q); gv reselects |
+
+##### Macros
+
+| Key | Does |
+|---|---|
+| `q{a-z}` | Record a macro into a register; q stops |
+| `@{a-z} @@` | Run a macro (3@a three times); @@ repeats, @: repeats the last ex command |
+
+##### Folding
+
+| Key | Does |
+|---|---|
+| `TAB S-TAB` | Fold a heading / everything |
+| `za zA` | Toggle a fold / recursively |
+| `zc zC zo zO` | Close / open (C, O: the whole subtree) |
+| `zR zM zr zm` | Open all, close all, one level more / less |
+| `zj zk zv zx` | Next / previous heading, show the cursor, refold |
+
+##### Scrolling
+
+| Key | Does |
+|---|---|
+| `zt zz zb` | Cursor line to the top, centre, bottom (z RET, z., z- also go to the first non-blank) |
+| `zh zl zs ze` | Scroll sideways when lines don't wrap |
+
+##### Info
+
+| Key | Does |
+|---|---|
+| `C-g g C-g` | Buffer name and position / word count |
+| `ga g8` | The character's code / its UTF-8 bytes |
+| `C-l` | Redraw and clear the message |
+
+##### Buffers and windows
+
+| Key | Does |
+|---|---|
+| `C-w` | Window commands (C-w s, C-w v, C-w w…) |
+| `]b [b gt gT` | Next / previous buffer |
+| `gf gx` | Open the note named under the cursor / follow a link |
+| `ZZ ZQ` | Save and close the window (or the editor) / close without saving |
+| `Q gQ` | Ex mode: run : commands until :vi |
+
+##### Org
+
+| Key | Does |
+|---|---|
+| `RET` | Tick a checkbox, follow a link, cycle TODO |
+| `M-RET C-RET` | New item or heading / after the subtree |
+| `M-h M-l M-H M-L` | Promote / demote heading or subtree |
+| `M-k M-j` | Move the subtree up / down |
+| `S-arrows` | TODO state and priority |
+
+#### Vim visual state
+
+##### Visual
+
+| Key | Does |
+|---|---|
+| `o O` | Other end of the selection (O: other corner of a block) |
+| `d x y c s` | Delete, yank, change the selection |
+| `> < = !` | Indent, outdent, reindent, filter through a command |
+| `~ u U g?` | Toggle case, lower, upper, ROT13 |
+| `gq J gJ` | Refill, join lines |
+| `r{c}` | Replace every selected character with c |
+| `p` | Replace the selection with the newest kill |
+| `C-a` | Add 1 to the first number on each line (g- subtracts) |
+| `:` | Ex command on the selected lines ('<,'>) |
+| `gc` | Comment or uncomment the lines |
+
+##### Visual block
+
+| Key | Does |
+|---|---|
+| `I A` | Type on every line of the block (before / after it); ESC copies it down |
+| `$` | Extend the block to every line's end |
+
+#### Ex commands
+
+| Key | Does |
+|---|---|
+| `:w :wa` | Save the note / every note (outline buffers apply to your cards) |
+| `:q :wq :x ZZ` | Close the window; the last one closes the editor (saving first) |
+| `:q! :qa` | Close without saving / close the editor |
+| `:e NOTE :e! :new :vnew` | Open or create a note; revert; new note in a split |
+| `:sp [NOTE] :vs [NOTE]` | Split the window below / to the right |
+| `:close :only :wincmd C` | Close the window, close the others, run C-w C |
+| `:b NAME :ls :bn :bp :bd` | Buffers |
+| `:42 :d :3,7d :m 0 :t $ :j` | Go to line 42, delete, move, copy, join lines |
+| `:> :< :y :pu :k a` | Indent, outdent, yank, put, mark lines |
+| `:s/a/b/gci :%s :'<,'>s :& :&&` | Substitute (c asks each time, i ignores case); repeat |
+| `:g/re/cmd :v/re/cmd` | Run d, s, m0, t$, j or normal on matching (or other) lines |
+| `:normal KEYS` | Run normal-state keys on each line of the range |
+| `:sort [n] [u] [i] [!]` | Sort lines (numeric, unique, ignoring case, reversed) |
+| `:r NOTE :r !CMD :!CMD :{range}!CMD` | Read a note or a command's output; run a command; filter lines |
+| `:ab X Y :una X :abc` | Define, remove, clear abbreviations (also C-x a g) |
+| `:reg :marks :jumps :changes` | Show registers, marks, the jump list, the change list |
+| `:set nu wrap ro tw=72` | Line numbers, wrapping, read-only, text width for gq (no… turns off) |
+| `:echo 2*3+1` | Calculator |
+| `:noh :f :sh :help :scratch` | Clear highlight, file info, *shell*, *help*, *scratch* |
+| `:rename NAME :Delete :emacs` | Rename or delete the note; toggle Vim keys |
+
+- Ranges: % whole buffer, . this line, $ last, 42, 'a mark a, '<,'> the selection, /pat/ next match, ?pat? previous; +N and -N offsets
+- Patterns are Vim style: \< \> word ends, \( \) groups, \{n,m}; lowercase searches ignore case
+
+#### Emacs keys (Emacs state, and typing in insert state)
+
+##### Motion
+
+| Key | Does |
+|---|---|
+| `C-f` | Forward a character |
+| `C-b` | Back a character |
+| `C-n` | Down a line (browsers keep Ctrl+N: use the down arrow there) |
+| `C-p` | Up a line |
+| `M-f` | Forward a word |
+| `M-b` | Back a word |
+| `C-a` | First non-blank, then column 0 |
+| `C-e` | End of the line |
+| `M-a` | Back to the start of the sentence |
+| `M-e` | Forward to the end of the sentence |
+| `M-{` | Back a paragraph |
+| `M-}` | Forward a paragraph |
+| `C-M-b` | Back over a balanced expression: (…), […], "…" or a word |
+| `C-M-f` | Forward over a balanced expression |
+| `C-M-a` | Previous Org heading (a note's "function") |
+| `C-M-e` | End of this heading's subtree |
+| `M-<` | Start of the buffer |
+| `M->` | End of the buffer |
+| `C-v` | Down a screen |
+| `M-v` | Up a screen |
+| `C-l` | Put the cursor line at the centre, then top, then bottom |
+| `C-x [` | Back to the previous page break (C-q C-l inserts one) |
+| `C-x ]` | Forward to the next page break |
+| `C-x <` | Scroll sideways when lines don't wrap |
+| `C-x >` | Scroll back sideways |
+
+##### Killing and deleting
+
+| Key | Does |
+|---|---|
+| `C-d` | Delete the next character |
+| `DEL` | Delete the previous character |
+| `M-d` | Kill to the end of the word |
+| `M-DEL` | Kill back to the start of the word |
+| `C-k` | Kill to the end of the line; C-u 3 C-k three lines, M-0 C-k back to the line start |
+| `M-k` | Kill to the end of the sentence |
+| `C-M-k` | Kill the next balanced expression (M-- C-M-k the previous one) |
+| `C-w` | Kill the region, or the previous word (browsers keep Ctrl+W: M-x kill-region) |
+| `M-w` | Copy the region, or the whole line |
+| `M-z` | Kill through the next occurrence of a character |
+| `C-y` | Paste the newest kill (C-u 2 C-y the one before) |
+| `M-y` | Right after C-y: swap it for the next older kill |
+| `C-/` | Undo (also C-_ and C-x u) |
+| `C-?` | Redo |
+| `C-x DEL` | Kill back to the start of the sentence |
+| `C-x u` | Undo |
+
+##### Marking
+
+| Key | Does |
+|---|---|
+| `C-SPC` | Set the mark (also C-@); C-u C-SPC jumps back to the previous mark |
+| `M-@` | Mark to the end of the word (again to extend) |
+| `M-h` | Mark the paragraph |
+| `C-M-@` | Mark the next balanced expression (also C-M-SPC) |
+| `C-M-h` | Mark this heading's subtree |
+| `C-x h` | Select everything |
+| `C-x C-x` | Swap point and mark |
+| `C-x C-p` | Mark the page (text between form feeds) |
+
+##### Incremental search
+
+| Key | Does |
+|---|---|
+| `C-s` | Search forward as you type; again for the next match |
+| `C-r` | Search backward as you type |
+| `C-M-s` | Regular-expression search forward |
+| `C-M-r` | Regular-expression search backward |
+
+##### Query replace
+
+| Key | Does |
+|---|---|
+| `M-%` | Replace one match at a time: SPC yes, DEL no, ! all, ^ back, , replace and stay, . replace and stop, RET quit |
+| `C-M-%` | The same with a regular expression (\1 and \& in the replacement) |
+
+##### Transposing
+
+| Key | Does |
+|---|---|
+| `C-t` | Swap the two characters around point |
+| `M-t` | Swap the words around point |
+| `C-M-t` | Swap the balanced expressions around point |
+| `C-x C-t` | Swap this line with the one above |
+
+##### Case change
+
+| Key | Does |
+|---|---|
+| `M-u` | Uppercase the word |
+| `M-l` | Lowercase the word |
+| `M-c` | Capitalise the word |
+| `C-x C-u` | Uppercase the region |
+| `C-x C-l` | Lowercase the region |
+
+##### Formatting
+
+| Key | Does |
+|---|---|
+| `TAB` | Fold a heading, next table cell, or indent |
+| `C-o` | Open a line after point |
+| `C-S-o` | Open a line above, keeping the indentation |
+| `C-M-o` | Move the rest of the line straight down |
+| `C-M-\` | Reindent the region to match the lines around it |
+| `M-^` | Join this line to the previous one |
+| `M-\` | Delete the spaces around point |
+| `M-SPC` | Leave exactly one space (with Vim keys on, M-SPC is the leader) |
+| `M-q` | Refill the paragraph to the fill column (C-x f sets it) |
+| `M-p` | Move the line up |
+| `M-n` | Move the line down |
+| `C-,` | Duplicate the line |
+| `C-q` | Insert the next key literally: C-q TAB a tab, C-q C-l a page break |
+| `C-x C-o` | Delete blank lines around point (leaves one) |
+| `C-x TAB` | Shift the region's lines right by 2 (C-u -2 left, C-u 4 by 4) |
+| `C-x f` | Set the fill column for M-q (the cursor's column, or C-u N) |
+| `C-x .` | Use the text before point as the prefix of filled lines |
+
+##### Abbrevs
+
+| Key | Does |
+|---|---|
+| `M-/` | Complete the word from other words in your buffers; repeat for the next |
+| `C-x a g` | Make an abbrev for the word before point (or the region) |
+| `C-x a l` | Same as add-global-abbrev (every buffer is Org) |
+| `C-x a i g` | The word before point is an abbrev: ask for its expansion |
+| `C-x a i l` | Same as inverse-add-global-abbrev |
+| `C-x a e` | Expand the abbrev before point |
+
+##### Shell
+
+| Key | Does |
+|---|---|
+| `M-!` | Run a built-in command (C-u M-! inserts its output) |
+| `M-\|` | Pipe the region through a command (C-u M-\| replaces the region) |
+
+##### Calculator
+
+| Key | Does |
+|---|---|
+| `M-:` | Evaluate arithmetic: 2^10/3, sqrt(2), max(3,7) |
+| `C-M-x` | Evaluate the current line |
+| `C-x C-e` | Evaluate the arithmetic before point (C-u: insert the result) |
+
+##### Links
+
+| Key | Does |
+|---|---|
+| `M-.` | Follow the link at point, or jump to a heading that mentions the word |
+| `M-,` | Back to where M-. started |
+
+##### Multiple windows
+
+| Key | Does |
+|---|---|
+| `C-M-v` | Scroll the other window down (C-M-S-v up) |
+| `C-x 2` | Split the window: new one below, cursor stays |
+| `C-x 3` | Split the window: new one to the right, cursor stays |
+| `C-x 0` | Close this window |
+| `C-x 1` | Close every other window |
+| `C-x o` | Go to the next window (C-u N: N on) |
+| `C-x ^` | Make the window taller |
+| `C-x {` | Make the window narrower |
+| `C-x }` | Make the window wider |
+| `C-x +` | Make every window the same size |
+| `C-x 4 b` | Switch buffer in another window |
+| `C-x 4 f` | Open a note in another window |
+| `C-x 4 C-o` | Show a buffer in another window, staying here |
+| `C-x 4 r` | Open a note read-only in another window |
+| `C-x 4 0` | Close this buffer and its window |
+| `C-x 4 d` | List your notes in another window |
+| `C-x 4 .` | Follow the link at point in another window |
+| `C-x 5 2` | New frame: a window to the right here |
+| `C-x 5 0` | Close this frame (window) |
+| `C-x 5 o` | Next frame (window) |
+
+##### Org
+
+| Key | Does |
+|---|---|
+| `RET` | New line (runs the line in *shell*, opens the entry in a list) |
+| `<backtab>` | Fold everything: overview, contents, show all |
+| `M-RET` | New item or heading of the same level |
+| `C-RET` | New heading after this subtree |
+| `M-<left>` | Promote the heading (M-<right> demotes) |
+| `M-S-<left>` | Promote the subtree (M-S-<right> demotes) |
+| `M-<up>` | Move the subtree up (M-<down> down) |
+| `S-<right>` | Cycle TODO / DONE (S-<left> backwards) |
+| `S-<up>` | Raise priority (S-<down> lowers) |
+| `C-c C-c` | Toggle checkbox, align table, or apply outline |
+| `C-c C-t` | Cycle TODO → DONE → none |
+| `C-c C-o` | Follow the link at point |
+| `C-c .` | Insert today's date <2026-01-01 Thu> |
+| `C-c T` | Insert (20261110-130512) |
+| `C-c v` | Vim keys off / on everywhere |
+
+##### Error recovery
+
+| Key | Does |
+|---|---|
+| `C-g` | Cancel the pending key, prompt or region |
+| `ESC` | ESC then a key is the same as Alt+key: ESC f is M-f, ESC C-f is C-M-f |
+
+##### Leaving
+
+| Key | Does |
+|---|---|
+| `C-z` | Hide the editor (with Vim keys on, C-z toggles Emacs keys in this buffer) |
+| `C-x C-c` | Save notes and close the editor |
+
+##### Prefix argument
+
+| Key | Does |
+|---|---|
+| `C-u` | Prefix argument: ×4 each time, or C-u then digits; also M-0…M-9 and M-- |
+
+##### Files
+
+| Key | Does |
+|---|---|
+| `C-x C-f` | Open or create a note |
+| `C-x C-s` | Save the note (or apply the deck outline) |
+| `C-x s` | Save every modified note |
+| `C-x i` | Insert a whole note at point |
+| `C-x C-v` | Open another note instead of this one |
+| `C-x C-w` | Save under a new name (renames the note) |
+| `C-x C-q` | Read-only on / off |
+| `C-x d` | List your notes, newest first (instead of a directory) |
+
+##### Buffers
+
+| Key | Does |
+|---|---|
+| `C-x b` | Switch buffer: open buffers, notes, deck outlines |
+| `C-x C-b` | List buffers in another window; RET opens one |
+| `C-x k` | Close this buffer (saves it first) |
+| `C-x <left>` | Previous buffer |
+| `C-x <right>` | Next buffer |
+| `C-c b` | Toggle to the previous buffer |
+
+##### Rectangles
+
+| Key | Does |
+|---|---|
+| `C-x r r` | Copy the rectangle to a register |
+| `C-x r k` | Kill the rectangle between mark and point |
+| `C-x r y` | Insert the last killed rectangle at point |
+| `C-x r o` | Shift the rectangle right, leaving blanks |
+| `C-x r c` | Blank out the rectangle |
+| `C-x r t` | Replace each line of the rectangle with a string |
+| `C-x r d` | Delete the rectangle without saving it |
+| `C-x r M-w` | Copy the rectangle |
+| `C-x r N` | Number the lines of the rectangle |
+
+##### Registers
+
+| Key | Does |
+|---|---|
+| `C-x r s` | Copy the region to a register (C-u also deletes it) |
+| `C-x r i` | Insert a register's text |
+| `C-x r SPC` | Save the cursor position in a register |
+| `C-x r j` | Jump to a position saved in a register |
+
+##### Keyboard macros
+
+| Key | Does |
+|---|---|
+| `C-x (` | Start recording keys (C-u: append to the last macro) |
+| `C-x )` | Stop recording |
+| `C-x e` | Run the last macro (C-u N: N times); e runs it again |
+| `<f3>` | Start recording keys |
+| `<f4>` | Stop recording, or run the last macro |
+
+##### Minibuffer
+
+| Key | Does |
+|---|---|
+| `C-x ESC ESC` | Repeat the last M-x command |
+| `M-x` | M-x |
+
+##### Help
+
+| Key | Does |
+|---|---|
+| `C-h k` | Say what a key does |
+| `C-h f` | Say what a command does and where it is |
+| `C-h a` | List commands whose name or description matches |
+| `C-h w` | Say which keys run a command |
+| `C-h b` | Every key, in *help* |
+| `C-h m` | How the editor works, in *help* |
+| `C-h t` | The key reference is the tutorial: *help* |
+
+##### Extended commands (M-x NAME)
+
+| Key | Does |
+|---|---|
+| `revert-buffer` | Throw away unsaved changes (Vim :e!) |
+| `recover-session` | Notes save themselves every 1.5 s, so there is nothing to recover |
+| `abbrev-mode` | Expand abbrevs as you type (on once you define one) |
+| `list-abbrevs` | Show the abbrev table |
+| `kill-all-abbrevs` | Forget every abbrev |
+| `name-last-kbd-macro` | Name the last keyboard macro; then M-x NAME runs it |
+| `insert-kbd-macro` | Insert a macro's definition as text |
+| `eval-region` | Evaluate each line of the region as arithmetic |
+| `shell` | Open *shell*, a buffer for the built-in commands |
+| `yank-from-kill-ring` | Choose any older kill to paste |
+| `view-registers` | Show every register |
+| `evil-show-marks` | Show the marks |
+| `evil-show-jumps` | Show the jump list |
+| `delete-rectangle` | Delete a rectangle without saving it |
+| `rectangle-number-lines` | Number the lines of a rectangle |
+
+##### In the minibuffer
+
+- TAB completes the highlighted candidate; C-n / C-p choose; space-separated words match in any order
+- M-p / M-n walk the history (also the arrows at : and / prompts); RET accepts; C-g quits
+- In I-search: C-s / C-r next and previous match, DEL undoes a character, C-w adds the next word, C-y the kill,
+  C-g goes back to the last match (twice: back where you started), RET or any other key stops there
+- Query replace: SPC or y replace, DEL or n skip, , replace and stay, ! all the rest, ^ back, . replace and quit, RET or q quit, ? help
+
+#### Regular expressions (search, query-replace-regexp, :s)
+
+- . any character; ^ and $ line start and end; \b a word boundary
+- * + ? repeat 0 or more, 1 or more, 0 or 1; {2,4} a range of repeats
+- [a-z] and [^0-9] character classes; \s \S whitespace or not; \w \W word characters or not
+- ( ) or \( \) groups, \1 in the replacement (or \& for the whole match); a\|b or a|b alternatives
+
+#### Org mode
+
+- TAB on a heading: folded → children → subtree; S-TAB: overview → contents → all
+- zc zo za zA zC zO zR zM zr zm fold in Vim normal state ([[ ]] zj zk move between headings)
+- M-RET new item or heading, C-RET new heading after the subtree
+- M-h / M-l (M-<left> / M-<right>) promote / demote; M-H / M-L the subtree
+- M-k / M-j (M-<up> / M-<down>) move the subtree
+- C-c C-t or S-<right> cycle TODO → DONE; S-<up>/<down> priority [#A]
+- C-c C-c toggles a checkbox and updates [1/3] and [33%] cookies; aligns a table
+- RET in normal state: toggle checkbox, follow link, or cycle TODO
+- Tables: start a line with | and press TAB to align and jump to the next cell
+- Links: [[Other note]] opens that note; [[https://example.com][text]] opens the page (C-c C-o, gx, M-. or C-])
+- C-c . inserts today's date as <2026-01-01 Thu>
+- Markup: `*bold*` /italic/ =verbatim= ~code~ +strike+ _underline_
+
+#### Deck outlines
+
+Switch to a buffer named `*outline: Deck*` to edit that deck as Org text
+(the same format as the Outline page). C-x C-s, :w or C-c C-c applies it to your cards.
+
+#### What a browser editor can't do, and what happens instead
+
+| Key | Does |
+|---|---|
+| `Shell commands (M-!, :!)` | Built-in text tools: sort, uniq, grep, tr, cut, wc, sed s///, seq, bc, date… (M-! help lists them) |
+| `Lisp (M-:, C-x C-e)` | A calculator: + - * / % ^, sqrt, sin, log, min, max… |
+| `Tags tables (M-.)` | Follows Org links, or jumps to a heading that names the word |
+| `Dired (C-x d)` | *Notes*, your notes newest first; RET opens one |
+| `Frames (C-x 5)` | Windows |
+| `Spelling (M-$)` | Your browser's own spell checker (right-click a word) |
+| `Info, customize, rebinding` | This buffer; settings and bindings are fixed by design |
+| `Suspend (C-z)` | Hides the editor (with Vim keys on, C-z is evil's Emacs-state toggle) |
+| `Ctrl+W, Ctrl+N, Ctrl+T` | Browsers keep these: M-x kill-region, the arrows, M-t or C-x C-t |
+| `C-s / C-q flow control` | Not a terminal: C-s searches, C-q inserts the next key literally |
+| `Recover session` | Nothing to recover: notes save themselves every 1.5 s |
 
 ---
 
@@ -1076,7 +1714,7 @@ undo · ``Ctrl+` `` / `Alt+X` scratch editor · `Esc` close / leave focus mode
 
 **Palette:** `↑ ↓` move · `Enter` run · `Esc` close
 
-**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` inside the editor shows them all.
+**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h h` (or `C-h ?`) inside the editor shows them all.
 
 **Terminal (`flashcards study`):** `Enter` reveal · `1–4` + Enter rate · `q` quit and save
 
