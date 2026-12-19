@@ -33,7 +33,7 @@ class EditorCardsSuite extends munit.FunSuite:
     m = keys(m, "C-x 0")
     assertEquals(Windows.count(m), 1)
     m = keys(m, "C-x 0")
-    assertEquals(m.message, "Attempt to delete the sole window")
+    assert(m.effects.contains(Effect.Close), "C-x 0 in the last window closes the editor, as it always did")
   }
 
   test("each window keeps its own cursor on the same buffer") {
@@ -238,7 +238,7 @@ class EditorCardsSuite extends munit.FunSuite:
   }
 
   test("help knows every key it documents") {
-    val e = keys(mk("x"), "SPC h k C-w")
+    val e = keys(mk("x"), "SPC H k C-w")
     assert(Help.text.contains("C-x 3"))
     assert(Help.text.contains("C-w v"))
     assert(Help.text.contains("What a browser editor can't do"))

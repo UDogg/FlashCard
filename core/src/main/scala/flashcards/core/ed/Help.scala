@@ -37,7 +37,7 @@ object Help:
 
   lazy val text: String =
     s"""#+TITLE: Scratch editor keys
-       §# Read-only. TAB folds a heading, S-TAB folds everything, q closes this window. C-h k (SPC h k) says what any key does.
+       §# Read-only. TAB folds a heading, S-TAB folds everything, q closes this window. SPC H k (F1 k with Emacs keys) says what any key does.
        §
        §* Opening and closing
        §- Ctrl+` or Alt+X anywhere in FlashVault opens the editor on the last buffer
@@ -56,6 +56,8 @@ object Help:
        §- C-z flips the current buffer to pure Emacs keys and back
        §- C-c v (SPC t e) turns Vim keys off and on everywhere
        §- M-SPC is the leader from insert state, C-c SPC the leader without Vim keys
+       §- Help: SPC h (Vim), C-c SPC h (Emacs keys) or F1 ?; describe a key with SPC H k or F1 k
+       §- C-h deletes backward (in Emacs keys and insert state) and moves left in normal state
        §- Prefix arguments (Emacs keys): C-u (×4), C-u 12, M-5, M-- (negative); C-u 3 C-f moves 3, C-u 8 - types 8 dashes
        §
        §* Windows

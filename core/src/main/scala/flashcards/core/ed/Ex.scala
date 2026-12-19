@@ -124,24 +124,24 @@ object Ex:
       case ("qa" | "qall" | "quita" | "quitall" | "wqa" | "wqall" | "xa" | "xall", _) =>
         (if bang && word.startsWith("q") then ed1 else saveAll(ed1)).emit(Effect.Close)
       case ("on" | "only", _) => Windows.only(ed1)
-      case ("sp" | "split" | "new", _) =>
+      case ("sp" | "split", _) =>
         val e = Windows.split(ed1, side = false, focusNew = true)
-        if arg.nonEmpty then openByName(e, noteArg(arg)) else if word == "new" then Keys.openMini(e, MiniKind.FindNote, "New note: ") else e
-      case ("vs" | "vsplit" | "vne" | "vnew", _) =>
+        if arg.nonEmpty then openByName(e, noteArg(arg)) else e
+      case ("vs" | "vsplit", _) =>
         val e = Windows.split(ed1, side = true, focusNew = true)
-        if arg.nonEmpty then openByName(e, noteArg(arg)) else if word.startsWith("vne") then Keys.openMini(e, MiniKind.FindNote, "New note: ") else e
+        if arg.nonEmpty then openByName(e, noteArg(arg)) else e
       case ("winc" | "wincmd", _) => if arg.isEmpty then ed1.msg("E471: Argument required") else Keys.windowCmd(ed1, arg.take(1), None)
       case ("e" | "edit" | "o" | "open" | "find", _) =>
         if bang then Emacs.revertBuffer(ed1)
         else if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "Find note: ")
         else openByName(ed1, noteArg(arg))
-      case ("ene" | "enew", _) => if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "New note: ") else openByName(ed1, arg.stripSuffix(".org") + ".org")
+      case ("ene" | "enew" | "new" | "vne" | "vnew", _) => if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "New note: ") else openByName(ed1, arg.stripSuffix(".org") + ".org")
       case ("b" | "buffer", _) =>
         if arg.isEmpty then Keys.openMini(ed1, MiniKind.SwitchBuffer, "Switch to buffer: ")
         else arg.toIntOption match
           case Some(n) => if n >= 1 && n <= ed1.bufs.length then switchTo(ed1, n - 1) else ed1.msg(s"E86: Buffer $n does not exist")
           case None => bufferCandidates(ed1).find(Keys.matches(_, arg)).fold(ed1.msg(s"E94: No matching buffer for $arg"))(openByName(ed1, _))
-      case ("ls" | "buffers" | "files", _) => Emacs.listBuffers(ed1)
+      case ("ls" | "buffers" | "files", _) => Keys.openMini(ed1, MiniKind.SwitchBuffer, "Switch to buffer: ")
       case ("bn" | "bnext", _) => cycleBuffer(ed1, 1)
       case ("bp" | "bprevious" | "bprev" | "bN" | "bNext", _) => cycleBuffer(ed1, -1)
       case ("bd" | "bdelete" | "bw" | "bwipeout", _) => killBuffer(ed1)
@@ -149,6 +149,7 @@ object Ex:
       case ("scratch", _) => scratch(ed1)
       case ("help" | "h", _) => Ed.help(ed1)
       case ("Delete" | "rm", _) => deleteNote(ed1)
+      case ("delete", _) if rng.isEmpty && arg.isEmpty => deleteNote(ed1)
       case ("rename" | "saveas" | "sav", _) => if arg.isEmpty then Keys.openMini(ed1, MiniKind.RenameNote, "Rename note to: ") else renameNote(ed1, arg)
       case ("f" | "file", _) =>
         val bf = ed1.buf

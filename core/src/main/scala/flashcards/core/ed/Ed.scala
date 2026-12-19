@@ -253,7 +253,7 @@ object Ed:
 
   val ScratchWelcome: String =
     """#+TITLE: *scratch*
-      |# Notes here are encrypted with the rest of your vault. SPC h h (or C-h ?) for help, SPC h k (C-h k) to ask what a key does.
+      |# Notes here are encrypted with the rest of your vault. SPC h (or F1 ?) for help, SPC H k (F1 k) to ask what a key does.
       |
       |* Ideas
       |- [ ] Turn this list into cards

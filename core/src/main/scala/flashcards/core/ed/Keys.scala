@@ -186,6 +186,8 @@ object Keys:
     "split-window-below"                -> Cmd("Split the window: new one below, cursor stays", Windows.split(_, side = false, focusNew = false)),
     "split-window-right"                -> Cmd("Split the window: new one to the right, cursor stays", Windows.split(_, side = true, focusNew = false)),
     "delete-window"                     -> Cmd("Close this window", Windows.delete),
+    "delete-window-or-close"            -> Cmd("Close this window; in the last one, save every note and close the editor",
+      e => if Windows.count(e) > 1 then Windows.delete(e) else saveAll(e).emit(Effect.Close)),
     "delete-other-windows"              -> Cmd("Close every other window", Windows.only),
     "other-window"                      -> Cmd("Go to the next window (C-u N: N on)", e => Windows.other(e, e.argN)),
     "enlarge-window"                    -> Cmd("Make the window taller", resizeBy(false, 1)),
@@ -291,15 +293,16 @@ object Keys:
     List("`")           -> "mode-line-other-buffer",
     List("x")           -> "scratch-buffer",
     List("?")           -> "my/vim-to-emacs",
+    List("h")           -> "help",
     List("q")           -> "save-buffers-kill-terminal",
-    List("h", "h")      -> "help",
-    List("h", "k")      -> "describe-key",
-    List("h", "f")      -> "describe-function",
-    List("h", "b")      -> "describe-bindings",
-    List("h", "m")      -> "describe-mode",
-    List("h", "a")      -> "apropos-command",
-    List("h", "w")      -> "where-is",
-    List("h", "t")      -> "help-with-tutorial",
+    List("H", "h")      -> "help",
+    List("H", "k")      -> "describe-key",
+    List("H", "f")      -> "describe-function",
+    List("H", "b")      -> "describe-bindings",
+    List("H", "m")      -> "describe-mode",
+    List("H", "a")      -> "apropos-command",
+    List("H", "w")      -> "where-is",
+    List("H", "t")      -> "help-with-tutorial",
     List("b", "b")      -> "switch-to-buffer",
     List("b", "i")      -> "list-buffers",
     List("b", "B")      -> "list-buffers",
@@ -310,8 +313,8 @@ object Keys:
     List("b", "N")      -> "new-note",
     List("b", "s")      -> "save-buffer",
     List("b", "S")      -> "save-some-buffers",
-    List("b", "r")      -> "revert-buffer",
-    List("b", "R")      -> "rename-note",
+    List("b", "r")      -> "rename-note",
+    List("b", "R")      -> "revert-buffer",
     List("b", "x")      -> "scratch-buffer",
     List("f", "f")      -> "find-file",
     List("f", "s")      -> "save-buffer",
@@ -354,11 +357,11 @@ object Keys:
     List("w", "u")      -> "balance-windows"
   ) ++ windowKeys.map((k, c) => List("w", k) -> c)
 
-  /** Emacs prefix bindings, available in every state (`C-h` only with Emacs keys: in Vim it moves left). */
+  /** Emacs prefix bindings, available in every state. Help is on F1 (`C-h` deletes backward, as it always has here). */
   val global: Map[List[String], String] =
     val help = List(
       "k" -> "describe-key", "f" -> "describe-function", "a" -> "apropos-command", "w" -> "where-is",
-      "b" -> "describe-bindings", "m" -> "describe-mode", "t" -> "help-with-tutorial", "i" -> "info", "?" -> "help", "C-h" -> "help"
+      "b" -> "describe-bindings", "m" -> "describe-mode", "t" -> "help-with-tutorial", "i" -> "info", "?" -> "help", "<f1>" -> "help"
     )
     val four = List("b" -> "switch-to-buffer-other-window", "f" -> "find-file-other-window", "C-f" -> "find-file-other-window",
       "C-o" -> "display-buffer", "r" -> "find-file-read-only-other-window", "0" -> "kill-buffer-and-window",
@@ -369,20 +372,20 @@ object Keys:
       List("C-x", "C-s")     -> "save-buffer",
       List("C-x", "s")       -> "save-some-buffers",
       List("C-x", "b")       -> "switch-to-buffer",
-      List("C-x", "C-b")     -> "list-buffers",
+      List("C-x", "C-b")     -> "switch-to-buffer",
       List("C-x", "k")       -> "kill-buffer",
       List("C-x", "C-f")     -> "find-file",
       List("C-x", "C-r")     -> "find-file-read-only",
       List("C-x", "C-v")     -> "find-alternate-file",
       List("C-x", "i")       -> "insert-file",
-      List("C-x", "C-w")     -> "write-file",
+      List("C-x", "C-w")     -> "rename-note",
       List("C-x", "C-q")     -> "read-only-mode",
       List("C-x", "d")       -> "dired",
       List("C-x", "h")       -> "mark-whole-buffer",
       List("C-x", "u")       -> "undo",
       List("C-x", "C-x")     -> "exchange-point-and-mark",
       List("C-x", "C-c")     -> "save-buffers-kill-terminal",
-      List("C-x", "0")       -> "delete-window",
+      List("C-x", "0")       -> "delete-window-or-close",
       List("C-x", "1")       -> "delete-other-windows",
       List("C-x", "2")       -> "split-window-below",
       List("C-x", "3")       -> "split-window-right",
@@ -448,7 +451,7 @@ object Keys:
       List("C-c", "C-x", "C-b") -> "org-ctrl-c-ctrl-c",
       List("M-x")            -> "execute-extended-command",
       List("C-c", "SPC", "?") -> "my/vim-to-emacs"
-    ) ++ help.flatMap((k, c) => List(List("C-h", k) -> c, List("<f1>", k) -> c)) ++
+    ) ++ help.map((k, c) => List("<f1>", k) -> c) ++
       four.map((k, c) => List("C-x", "4", k) -> c) ++ five.map((k, c) => List("C-x", "5", k) -> c)
 
   private def isPrefix[K](m: Map[List[K], ?], seq: List[K]): Boolean = m.keys.exists(k => k.length > seq.length && k.startsWith(seq))
@@ -464,12 +467,11 @@ object Keys:
       case "SPC" :: rest if !ed.emacsKeys && ed.vs != VState.Insert && ed.vs != VState.Replace => Some(lead(rest))
       case "M-SPC" :: rest if ed.evil => Some(lead(rest))
       case "C-c" :: "SPC" :: rest => Some(lead(rest))
-      case "C-h" :: _ if !ed.emacsKeys => None
       case _ =>
         global.get(seq) match
           case Some(c) => Some(run(ed, c))
           case None if isPrefix(global, seq) || seq == List("C-c", "SPC") => Some(ed.copy(pending = seq).msg(seq.mkString(" ") + "-"))
-          case None if seq.length > 1 && Set("C-x", "C-c", "C-h", "<f1>", "M-g")(seq.head) => Some(ed.copy(pending = Nil).msg(s"${seq.mkString(" ")} is undefined"))
+          case None if seq.length > 1 && Set("C-x", "C-c", "<f1>", "M-g")(seq.head) => Some(ed.copy(pending = Nil).msg(s"${seq.mkString(" ")} is undefined"))
           case None => None
 
   // ---- entry point ----------------------------------------------------------------------------------
@@ -615,7 +617,7 @@ object Keys:
         Some(ed.uarg.fold(lineMove(ed, -ed.pageLines).emit(Effect.Scroll(ed.winId, ScrollTo.Pages(-1))))(u => lineMove(ed, -u.value)))
       case "C-l"             => Some(Emacs.recenter(ed))
       case "C-d" | "<delete>" => Some(if p < t.length then deactivate(replace(ed, p, p + 1, "", p)) else ed)
-      case "DEL" | "C-h" if k == "DEL" || insertState =>
+      case "DEL" | "C-h" =>
         region.filter(_ => !insertState) match
           case Some((x, y)) => Some(deactivate(replace(ed, x, y, "", x)))
           case None => Some(if p > 0 then replace(ed, p - 1, p, "", p - 1, snapshot = !insertState && ed.prevCmd != "DEL") else ed)

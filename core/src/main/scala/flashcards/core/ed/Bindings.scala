@@ -1,8 +1,8 @@
 package flashcards.core.ed
 
 /**
- * Documentation tables for every key: the `*help*` buffer, `C-h k` (describe-key), `C-h a`
- * (apropos) and `C-h w` (where-is) are built from these, and single Emacs keys listed here can be
+ * Documentation tables for every key: the `*help*` buffer, `F1 k` (describe-key), `F1 a`
+ * (apropos) and `F1 w` (where-is) are built from these, and single Emacs keys listed here can be
  * run by name with `M-x`.
  */
 object Bindings:
@@ -34,7 +34,7 @@ object Bindings:
     B("Motion", "C-l", "recenter-top-bottom", "Put the cursor line at the centre, then top, then bottom"),
     // killing
     B("Killing and deleting", "C-d", "delete-char", "Delete the next character"),
-    B("Killing and deleting", "DEL", "delete-backward-char", "Delete the previous character"),
+    B("Killing and deleting", "DEL C-h", "delete-backward-char", "Delete the previous character (help is on F1)"),
     B("Killing and deleting", "M-d", "kill-word", "Kill to the end of the word"),
     B("Killing and deleting", "M-DEL", "backward-kill-word", "Kill back to the start of the word"),
     B("Killing and deleting", "C-k", "kill-line", "Kill to the end of the line; C-u 3 C-k three lines, M-0 C-k back to the line start"),
@@ -124,7 +124,7 @@ object Bindings:
     "Keyboard macros" -> List("C-x (", "C-x )", "C-x e", "<f3>", "<f4>"),
     "Calculator" -> List("C-x C-e"),
     "Minibuffer" -> List("C-x ESC ESC", "M-x"),
-    "Help" -> List("C-h k", "C-h f", "C-h a", "C-h w", "C-h b", "C-h m", "C-h t"),
+    "Help" -> List("<f1> k", "<f1> f", "<f1> a", "<f1> w", "<f1> b", "<f1> m", "<f1> t", "<f1> ?"),
     "Leaving" -> List("C-x C-c"),
     "Org" -> List("C-c C-c", "C-c C-t", "C-c C-o", "C-c .", "C-c T", "C-c v")
   )
@@ -253,10 +253,10 @@ object Bindings:
     ":w :wa"                         -> "Save the note / every note (outline buffers apply to your cards)",
     ":q :wq :x ZZ"                   -> "Close the window; the last one closes the editor (saving first)",
     ":q! :qa"                        -> "Close without saving / close the editor",
-    ":e NOTE :e! :new :vnew"         -> "Open or create a note; revert; new note in a split",
+    ":e NOTE :e! :new NOTE"          -> "Open or create a note (:new, :enew, :vnew too); revert",
     ":sp [NOTE] :vs [NOTE]"          -> "Split the window below / to the right",
     ":close :only :wincmd C"         -> "Close the window, close the others, run C-w C",
-    ":b NAME :ls :bn :bp :bd"        -> "Buffers",
+    ":b NAME :ls :bn :bp :bd"        -> "Buffers (:ls opens the switcher)",
     ":42 :d :3,7d :m 0 :t $ :j"      -> "Go to line 42, delete, move, copy, join lines",
     ":> :< :y :pu :k a"              -> "Indent, outdent, yank, put, mark lines",
     ":s/a/b/gci :%s :'<,'>s :& :&&"  -> "Substitute (c asks each time, i ignores case); repeat",
@@ -269,7 +269,7 @@ object Bindings:
     ":set nu wrap ro tw=72"          -> "Line numbers, wrapping, read-only, text width for gq (no… turns off)",
     ":echo 2*3+1"                    -> "Calculator",
     ":noh :f :sh :help :scratch"     -> "Clear highlight, file info, *shell*, *help*, *scratch*",
-    ":rename NAME :Delete :emacs"    -> "Rename or delete the note; toggle Vim keys"
+    ":rename NAME :delete :emacs"    -> "Rename or delete the note (:delete with no range; also :Delete, :rm); toggle Vim keys"
   )
 
   // ---- lookups ------------------------------------------------------------------------------------

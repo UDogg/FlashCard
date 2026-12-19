@@ -472,7 +472,7 @@ object Scratch:
       if b.source.isInstanceOf[Source.Outline] then span(cls := "sc-hint", "deck outline — C-x C-s / :w applies it") else emptyNode,
       span(cls := "sc-spacer"),
       if selected && Windows.count(ed) == 1 then
-        span(cls := "sc-hint", if !ed.evil then "Emacs keys · C-h k: what is this key? · C-x 3: split · C-c v: Vim keys" else if b.emacsState then "Emacs keys here · C-z: back to Vim" else "SPC h h: help · SPC h k: describe key · C-w v: split · C-z: Emacs keys")
+        span(cls := "sc-hint", if !ed.evil then "Emacs keys · F1 k: what is this key? · C-x 3: split · C-c v: Vim keys" else if b.emacsState then "Emacs keys here · C-z: back to Vim" else "SPC h: help · SPC H k: describe key · C-w v: split · C-z: Emacs keys")
       else emptyNode
     )
 
@@ -515,7 +515,7 @@ object Scratch:
         case Some((_, cmd)) => (k, cmd)
         case None           => (k, "+" + (k match
           case "b" => "buffer"
-          case "h" => "help"
+          case "H" | "<f1>" => "help"
           case "w" => "window"
           case "i" if rest.isEmpty => "insert"
           case "i" => "inverse"
