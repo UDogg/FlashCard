@@ -133,7 +133,7 @@ object HelpView:
           p("FlashVault uses the FSRS-4.5 memory model. Each card has a stability (days until recall drops to 90%) and a difficulty. Answering updates both and the next review is scheduled for when recall probability falls to your desired retention. Cards that lapse 8 times are tagged ", code("leech"), "."),
           h3(cls := "mt", "Security model"),
           ul(
-            li("The vault is encrypted with AES-256-GCM; the key is derived from your passphrase with PBKDF2-HMAC-SHA256 (600,000 iterations)."),
+            li("The vault is encrypted with AES-256-GCM. Every save gets its own key, combining your passphrase (PBKDF2-HMAC-SHA256, 600,000 iterations) with a fresh shared secret from ML-KEM-768, the post-quantum key exchange standardised by NIST in FIPS 203. The ML-KEM private key is sealed under your passphrase."),
             li("Decryption happens only in your browser (or the Java CLI). The server and the GitHub repository only ever see ciphertext."),
             li("GitHub tokens are encrypted with your vault key and kept in this browser only."),
             li("There is no passphrase recovery. Keep a backup of your passphrase."),

@@ -190,7 +190,7 @@ object UnlockView:
         div(
           cls := "unlock-foot",
           Ui.icon("lock"),
-          small(" AES-256-GCM · PBKDF2-SHA256 (600k) · Scala.js + Java · ", a(href := "https://github.com/UDogg/FlashCard", target := "_blank", rel := "noopener", "source"),
+          small(" AES-256-GCM · ML-KEM-768 (post-quantum) · PBKDF2-SHA256 (600k) · Scala.js + Java · ", a(href := "https://github.com/UDogg/FlashCard", target := "_blank", rel := "noopener", "source"),
             child.maybe <-- DesktopApi.dataDir.signal.map(d => Option.when(d.isEmpty)(span(" · ", a(href := "https://github.com/UDogg/FlashCard/releases/latest", target := "_blank", rel := "noopener", "desktop app")))))
         )
       )

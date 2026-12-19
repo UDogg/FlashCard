@@ -135,7 +135,8 @@ The **Open vault** tab lists every vault the app can see:
 | 📄 | A file you picked with **Open a .vault.json file…** |
 
 Select one, type the passphrase and press **Enter**. Unlocking takes a moment on purpose: the key is
-derived with 600,000 rounds of PBKDF2, which makes guessing passphrases slow.
+derived with 600,000 rounds of PBKDF2, which makes guessing passphrases slow. Vaults saved by older
+versions open as before and are upgraded to post-quantum encryption the next time they save.
 
 ### Locking
 
@@ -1571,6 +1572,7 @@ alias flashcards='java -jar flashvault.jar'
 | `flashcards export <vault> <out.csv\|out.tsv>` | Plaintext export |
 | `flashcards decrypt <vault> <out.json>` / `encrypt <in.json> <vault>` | Plaintext JSON round trip (handle with care) |
 | `flashcards passwd <vault>` | Change the passphrase |
+| `flashcards upgrade <vault>` | Re-encrypt an older (format v1) vault with post-quantum ML-KEM-768 |
 | `flashcards verify <vault>` | Check it decrypts and parses |
 | `flashcards check <file…>` | Validate envelopes without a passphrase (for CI) |
 | `flashcards stats <vault>` | Statistics |
@@ -1661,9 +1663,22 @@ server or a Raspberry Pi. Commit the vault file afterwards to sync it.
 
 ## 23. Security and privacy
 
-- **Encryption:** AES-256-GCM with a key derived from your passphrase by PBKDF2-HMAC-SHA256 (600,000
-  iterations). Everything is inside the ciphertext: cards, deck names, notes, review history, settings,
-  even the vault's name.
+- **Encryption:** AES-256-GCM. Every save gets its own key, made by combining (HKDF-SHA256) two secrets:
+  - your **passphrase key**, from PBKDF2-HMAC-SHA256 with 600,000 iterations, and
+  - a fresh shared secret from **ML-KEM-768**, the post-quantum key exchange NIST standardised in
+    FIPS 203 (August 2024). Each vault has its own ML-KEM key pair; its private half is sealed under
+    your passphrase key and travels inside the vault file, so every device and the CLI can open it.
+
+  Everything is inside the ciphertext: cards, deck names, notes, review history, settings, even the
+  vault's name.
+- **What the post-quantum layer does and doesn't do:** AES-256 and PBKDF2 were already considered safe
+  against quantum computers (the best known quantum attack, Grover's algorithm, only halves AES-256 to
+  an effective 128 bits). ML-KEM-768 adds a standardised post-quantum key exchange on top, so the
+  content key falls only if both the passphrase layer and ML-KEM are broken. Your passphrase is still
+  the one secret that protects everything: a weak passphrase remains the weakest link.
+- **Older vaults:** files written before version 2.2 (format v1, passphrase only) still open, and are
+  re-encrypted with ML-KEM-768 the next time they save. On the command line, `flashcards upgrade FILE`
+  does it at once and `flashcards info FILE` shows which format a file uses.
 - **Where decryption happens:** only in the app (your browser, the desktop window, the Android app or
   the CLI). Web servers, GitHub and the desktop/Android storage layers only ever see ciphertext.
 - **The GitHub token** is encrypted with your vault key and kept on that device only.

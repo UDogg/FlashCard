@@ -228,12 +228,21 @@ class ImportMergeCodecSuite extends munit.FunSuite:
   }
 
   test("envelope parsing validates the format") {
-    val e = Envelope(kdf = KdfParams(salt = "AAAA"), cipher = CipherParams(iv = "BBBB"), ciphertext = "CCCC")
+    val kem = KemParams(encapsulationKey = "EK", wrappedSeed = "WS", ciphertext = "KC")
+    val e = Envelope(kdf = KdfParams(salt = "AAAA"), kem = Some(kem), cipher = CipherParams(iv = "BBBB"), ciphertext = "CCCC")
     assertEquals(Envelope.parse(Envelope.toJson(e)), Right(e))
     // every field must be written explicitly so the Java reader accepts browser-written files
     val json = Envelope.toJson(e)
-    List("\"format\"", "\"version\"", "PBKDF2-SHA256", "AES-256-GCM", "\"iterations\"").foreach(k => assert(json.contains(k), k))
+    List("\"format\"", "\"version\": 2", "PBKDF2-SHA256", "AES-256-GCM", "\"iterations\"", "ML-KEM-768", "HKDF-SHA256", "\"encapsulationKey\"")
+      .foreach(k => assert(json.contains(k), k))
     assert(Envelope.parse("""{"format":"other"}""").isLeft)
+    // version 1 files still parse, and are written back without a "kem" key
+    val v1 = e.copy(version = 1, kem = None)
+    assertEquals(Envelope.parse(Envelope.toJson(v1)), Right(v1))
+    assert(!Envelope.toJson(v1).contains("kem"))
+    assert(Envelope.parse(Envelope.toJson(e.copy(kem = None))).isLeft, "version 2 needs ML-KEM parameters")
+    assert(Envelope.parse(Envelope.toJson(e.copy(kem = Some(kem.copy(name = "ML-KEM-512"))))).isLeft)
+    assert(Envelope.parse(Envelope.toJson(e.copy(version = 3))).isLeft)
   }
 
   test("validation and bulk operations") {

@@ -2,7 +2,6 @@ package flashcards.cli;
 
 import static org.junit.Assert.*;
 
-import flashcards.crypto.VaultCrypto;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
@@ -48,7 +47,7 @@ public class LocalServerTest {
     }
 
     private static String envelope() {
-        return VaultCrypto.encrypt("{\"id\":\"x\",\"name\":\"t\"}".getBytes(StandardCharsets.UTF_8), "pass".toCharArray(), 1000).toJson();
+        return flashcards.jvm.VaultCipher.encrypt("{\"id\":\"x\",\"name\":\"t\"}".getBytes(StandardCharsets.UTF_8), "pass".toCharArray(), 1000).toJson();
     }
 
     @Test

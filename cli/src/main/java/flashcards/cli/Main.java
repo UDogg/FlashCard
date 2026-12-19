@@ -114,6 +114,7 @@ public final class Main {
                 case "decrypt": return decrypt(a);
                 case "encrypt": return encrypt(a);
                 case "passwd": return passwd(a);
+                case "upgrade": return upgrade(a);
                 case "verify": return verify(a);
                 case "check": return check(a);
                 case "stats": return stats(a);
@@ -157,6 +158,7 @@ public final class Main {
             "  decrypt <vault> <out.json>                    write decrypted JSON (handle with care!)",
             "  encrypt <in.json> <vault>                     encrypt a plaintext JSON vault",
             "  passwd  <vault>                               change the passphrase (re-encrypts)",
+            "  upgrade <vault>                               re-encrypt an older vault with post-quantum ML-KEM-768",
             "  verify  <vault>                               check the file decrypts and parses",
             "  check   <file...>                             validate encrypted envelopes (no passphrase; for CI)",
             "  stats   <vault>                               learning statistics",
@@ -233,7 +235,12 @@ public final class Main {
         Path p = Path.of(a.pos(0, "vault"));
         EncryptedVault env = EncryptedVault.fromJson(Files.readString(p));
         out.printf("File:        %s (%,d bytes)%n", p, Files.size(p));
-        out.printf("Encryption:  %s, %s, %,d iterations%n", EncryptedVault.CIPHER, EncryptedVault.KDF, env.iterations());
+        if (env.version() >= 2)
+            out.printf("Encryption:  %s, %s (%,d iterations) + %s (FIPS 203) via %s, format v%d%n",
+                EncryptedVault.CIPHER, EncryptedVault.KDF, env.iterations(), EncryptedVault.KEM, EncryptedVault.COMBINER, env.version());
+        else
+            out.printf("Encryption:  %s, %s (%,d iterations), format v1: no post-quantum layer yet (run 'upgrade')%n",
+                EncryptedVault.CIPHER, EncryptedVault.KDF, env.iterations());
         out.printf("Saved at:    %s%n", env.savedAt());
         Vault v = open(p);
         out.printf("Vault:       %s%n", v.name());
@@ -329,6 +336,20 @@ public final class Main {
         v = Vaults.audit(v, "vault.passwd", "passphrase changed (cli)");
         Vaults.save(p, v, fresh, Integer.parseInt(a.opt("iterations", String.valueOf(Vaults.iterationsOf(p)))));
         out.println("Passphrase changed; vault re-encrypted with a new salt and IV.");
+        return 0;
+    }
+
+    private int upgrade(Args a) throws Exception {
+        Path p = Path.of(a.pos(0, "vault"));
+        EncryptedVault before = EncryptedVault.fromJson(Files.readString(p));
+        char[] pass = readSecret("Passphrase: ", ENV_PASSPHRASE);
+        Vault v = Vaults.load(p, pass);
+        if (before.version() >= 2 && !a.flag("force")) {
+            out.println(p + " already uses ML-KEM-768 (format v" + before.version() + "); nothing to do.");
+            return 0;
+        }
+        Vaults.save(p, Vaults.audit(v, "vault.upgrade", "re-encrypted with ML-KEM-768 (cli)"), pass, before.iterations());
+        out.println("Upgraded " + p + " to format v2: AES-256-GCM keyed by your passphrase and ML-KEM-768.");
         return 0;
     }
 

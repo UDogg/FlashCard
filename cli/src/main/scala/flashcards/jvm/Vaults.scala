@@ -1,7 +1,7 @@
 package flashcards.jvm
 
 import flashcards.core.*
-import flashcards.crypto.{EncryptedVault, VaultCrypto}
+import flashcards.crypto.EncryptedVault
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
@@ -25,12 +25,12 @@ object Vaults:
   @throws[flashcards.crypto.WrongPassphraseException]
   def load(path: Path, passphrase: Array[Char]): Vault =
     val env  = EncryptedVault.fromJson(Files.readString(path, UTF_8))
-    val json = new String(VaultCrypto.decrypt(env, passphrase), UTF_8)
+    val json = new String(VaultCipher.decrypt(env, passphrase), UTF_8)
     Codec.vaultFromJson(json).fold(err => throw new IllegalArgumentException(err), identity)
 
   /** Encrypt and atomically write a vault file (write to temp + move). */
   def save(path: Path, vault: Vault, passphrase: Array[Char], iterations: Int): Unit =
-    val env = VaultCrypto.encrypt(Codec.vaultToJson(vault).getBytes(UTF_8), passphrase, iterations)
+    val env = VaultCipher.encrypt(Codec.vaultToJson(vault).getBytes(UTF_8), passphrase, iterations)
     val parent = Option(path.toAbsolutePath.getParent).getOrElse(Path.of("."))
     Files.createDirectories(parent)
     val tmp = Files.createTempFile(parent, ".vault", ".tmp")

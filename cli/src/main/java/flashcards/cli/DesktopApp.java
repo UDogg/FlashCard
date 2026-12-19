@@ -194,7 +194,7 @@ final class DesktopApp {
         title.setForeground(new Color(0x4a5cf0));
         p.add(title);
         p.add(Box.createVerticalStrut(4));
-        p.add(new JLabel("Encrypted flashcards · vaults are AES-256-GCM files on this computer"));
+        p.add(new JLabel("Encrypted flashcards · vaults are AES-256-GCM + ML-KEM-768 files on this computer"));
         p.add(Box.createVerticalStrut(12));
         folderLabel = new JLabel("Data folder: " + dataDir.toAbsolutePath());
         p.add(folderLabel);

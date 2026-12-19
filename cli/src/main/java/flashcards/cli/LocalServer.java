@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  * Every overwrite keeps a rolling backup in {@code .backups/}.
  */
 public final class LocalServer {
-    public static final String VERSION = "2.1.0";
+    public static final String VERSION = "2.2.0";
     static final int MAX_BODY = 64 * 1024 * 1024;
     static final int BACKUPS_KEPT = 10;
     static final Pattern NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\\.vault\\.json$");

@@ -96,7 +96,7 @@ object SyncView:
           cls := "panel prose",
           h3("How it works"),
           ol(
-            li("Your vault is encrypted in the browser (AES-256-GCM). Only ciphertext is committed — the repository can be public."),
+            li("Your vault is encrypted in the browser (AES-256-GCM, keyed by your passphrase and post-quantum ML-KEM-768). Only ciphertext is committed — the repository can be public."),
             li("Push first pulls the current file; if someone (another device, the CLI) changed it, the two copies are merged: newest edits win, deletions are kept, review histories are combined."),
             li("Each push is a normal commit, so you get full version history and can roll back with git."),
             li("Pushing to the default branch also redeploys GitHub Pages, so the newest vault is served to every device.")

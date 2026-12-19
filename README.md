@@ -21,7 +21,7 @@ saving vaults as encrypted `*.vault.json` files. See [Desktop app](#desktop-app)
 
 | Area | What you get |
 |---|---|
-| **Security** | AES-256-GCM, with the key derived by PBKDF2-HMAC-SHA256 (600,000 iterations). Data is decrypted only in the browser or the CLI. The repo, the web server and GitHub only ever see ciphertext. Includes a strict CSP, auto-lock after inactivity, passphrase change with re-encryption, and a passphrase strength meter. |
+| **Security** | AES-256-GCM. Each save's key combines your passphrase (PBKDF2-HMAC-SHA256, 600,000 iterations) with a fresh **ML-KEM-768** shared secret (NIST FIPS 203, post-quantum), through HKDF-SHA256. Data is decrypted only in the browser or the CLI. The repo, the web server and GitHub only ever see ciphertext. Includes a strict CSP, auto-lock after inactivity, passphrase change with re-encryption, and a passphrase strength meter. |
 | **Scheduling** | FSRS-4.5 memory model with configurable desired retention, learning and relearning steps, and interval fuzz. Also: siblings buried until tomorrow, daily new/review limits per deck, a learn-ahead window, and leech detection. |
 | **Card types** | Basic; basic + reversed (each direction scheduled separately); cloze (`{{c1::answer::hint}}`, one card per deletion); type-in, with a character-level diff of your answer |
 | **Study modes** | Spaced review, type-the-answer, cram (no schedule changes) and multiple-choice quiz. Full keyboard control. Undo, edit, flag, bury and suspend from the study screen. |
@@ -45,30 +45,44 @@ saving vaults as encrypted `*.vault.json` files. See [Desktop app](#desktop-app)
 ```
 core/     Scala 3, cross-compiled to JVM + JS: model, FSRS, study queue, query language,
           stats, CSV, merge, Markdown, envelope codec       ← shared by browser and CLI
-crypto/   Java 17: AES-GCM/PBKDF2 VaultCrypto, envelope reader/writer (no dependencies)
+crypto/   Java 17: PBKDF2/HKDF/AES-GCM building blocks, envelope reader/writer (no dependencies; Android uses it too)
 cli/      Java CLI (flashcards.cli.Main), desktop app (DesktopApp + LocalServer)
           and a Scala facade (flashcards.jvm.Vaults) over core
 web/      Scala.js + Laminar single-page app; WebCrypto implementation of the same format
 vaults/   *.vault.json — the encrypted flashcards that live in the repo and ship with the site
 ```
 
-The browser (`web/WebCrypto.scala`) and Java (`crypto/VaultCrypto.java`) implementations are
-byte-compatible. A test decrypts a Java-produced file on Node's WebCrypto, and the end-to-end run
-verified browser-written files with the Java CLI.
+The browser (`web/WebCrypto.scala`) and desktop/CLI (`cli/.../VaultCipher.scala`) implementations are
+byte-compatible and share one ML-KEM-768 implementation (`core/.../pq/MlKem.scala`, written from FIPS 203,
+with SHA-3/SHAKE from FIPS 202). It passes all of NIST's ACVP test vectors for ML-KEM-768 (key generation,
+encapsulation, decapsulation including implicit rejection, and key checks) and interoperates with
+BouncyCastle in both directions; the same tests run on the JVM and in JavaScript.
 
-### Vault file format
+### Vault file format (version 2)
 
 ```json
-{ "format": "flashvault", "version": 1,
+{ "format": "flashvault", "version": 2,
   "kdf":    { "name": "PBKDF2-SHA256", "iterations": 600000, "salt": "<16 bytes, base64>" },
+  "kem":    { "name": "ML-KEM-768", "combiner": "HKDF-SHA256",
+              "encapsulationKey": "<1184 bytes>", "wrappedSeed": "<12B IV ‖ AES-GCM(64B seed) ‖ tag>",
+              "ciphertext": "<1088 bytes, new on every save>" },
   "cipher": { "name": "AES-256-GCM", "iv": "<12 bytes, base64>" },
   "ciphertext": "<base64 of ciphertext‖128-bit tag>",
   "savedAt": "2026-12-18T08:00:00Z" }
 ```
 
-The additional authenticated data (AAD) is `flashvault/v1`. The plaintext is the JSON-encoded `Vault`
-(decks, cards, schedules, review log, audit log and settings). Nothing about the content is visible
-without the passphrase, not even the vault's name.
+1. `P = PBKDF2-HMAC-SHA256(passphrase, salt, 600000)`.
+2. The vault's ML-KEM-768 key pair comes from a 64-byte seed, sealed with AES-256-GCM under
+   `HKDF(P, info "flashvault/v2 seed")`.
+3. Each save encapsulates to the vault's key: `(S, kemCiphertext) = ML-KEM-768.Encaps(encapsulationKey)`,
+   and encrypts the vault with `HKDF-SHA256(ikm P, salt S, info "flashvault/v2 content" ‖ SHA3-256(encapsulationKey ‖ kemCiphertext))`,
+   AAD `flashvault/v2`.
+
+Reading needs the passphrase (to open the seed) *and* ML-KEM decapsulation, so the content key falls only
+if both halves do. Version 1 files (passphrase key used directly, AAD `flashvault/v1`) are still read and
+are upgraded on their next save, or with `flashcards upgrade FILE`. The plaintext is the JSON-encoded
+`Vault` (decks, cards, schedules, review log, audit log and settings). Nothing about the content is
+visible without the passphrase, not even the vault's name.
 
 ## Getting started
 

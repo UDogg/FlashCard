@@ -1,7 +1,7 @@
 name: Release
 
 # Cross-platform release of FlashVault. Every build is the same Scala.js web app and
-# saves vaults as encrypted *.vault.json files (AES-256-GCM, PBKDF2-SHA256 600k):
+# saves vaults as encrypted *.vault.json files (AES-256-GCM keyed by PBKDF2-SHA256 600k + ML-KEM-768):
 #
 #   FlashVault-linux-x64.tar.gz      Linux x64 app with a bundled Java runtime
 #   FlashVault-linux-arm64.tar.gz    Linux arm64 (Raspberry Pi 4/5, ARM servers, …)
@@ -183,7 +183,7 @@ jobs:
           | Android 8+ | \`FlashVault-android.apk\` | open on the phone, allow installing from this source |
           | Any OS with Java 21+ | \`flashvault.jar\` | \`java -jar flashvault.jar\` |
 
-          Vaults are encrypted \`*.vault.json\` files (AES-256-GCM, PBKDF2-SHA256 600k iterations), the same format as the web app: in \`~/FlashVault\` on desktop and in app storage on Android ("Share vault files" exports them).
+          Vaults are encrypted \`*.vault.json\` files (AES-256-GCM keyed by your passphrase via PBKDF2-SHA256 600k and by post-quantum ML-KEM-768), the same format as the web app: in \`~/FlashVault\` on desktop and in app storage on Android ("Share vault files" exports them).
           NOTES
           # the old desktop-only rolling release is superseded by this one
           gh release delete desktop-latest --cleanup-tag --yes 2>/dev/null || true
