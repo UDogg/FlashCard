@@ -1,7 +1,7 @@
 import org.scalajs.linker.interface.ModuleKind
 
 ThisBuild / scalaVersion := "3.3.6"
-ThisBuild / version      := "2.1.0"
+ThisBuild / version      := "2.2.0"
 ThisBuild / organization := "io.github.udogg.flashcards"
 
 val upickleVersion = "4.1.0"
@@ -27,6 +27,10 @@ lazy val core = crossProject(JVMPlatform, JSPlatform)
       "com.lihaoyi"   %%% "upickle" % upickleVersion,
       "org.scalameta" %%% "munit"   % munitVersion % Test
     )
+  )
+  .jvmSettings(
+    // an independent ML-KEM implementation to test ours against (tests only, never shipped)
+    libraryDependencies += "org.bouncycastle" % "bcprov-jdk18on" % "1.81" % Test
   )
 
 /** Pure-Java vault encryption (AES-256-GCM + PBKDF2-HMAC-SHA256), byte-compatible with the browser. */

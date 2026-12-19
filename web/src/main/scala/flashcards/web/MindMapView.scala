@@ -55,14 +55,55 @@ object MindMapView:
     def localPoint(e: dom.MouseEvent): (Double, Double) =
       svgEl.map(_.getBoundingClientRect()).map(r => (e.clientX - r.left, e.clientY - r.top)).getOrElse((e.clientX, e.clientY))
 
+    def current(): MindMap = MindMap.build(s.now, rootDeck, Ui.now(), collapsed.now(), showCards.now())
+
+    /** Keep the selected node on screen. */
+    def reveal(n: MapNode): Unit =
+      val v = view.now()
+      val (sx, sy) = (v.tx + n.x * v.k, v.ty + n.y * v.k)
+      val (w, h) = size
+      if sx < 60 || sx > w - 60 || sy < 40 || sy > h - 40 then view.set(v.copy(tx = w / 2 - n.x * v.k, ty = h / 2 - n.y * v.k))
+
+    /** Arrow keys / h j k l: the nearest node in that direction (the root first). */
+    def step(dx: Int, dy: Int): Unit =
+      val m = current()
+      val from = selection.now().flatMap(m.byId.get).orElse(m.nodes.headOption)
+      from.foreach { a =>
+        val next =
+          if selection.now().isEmpty then Some(a)
+          else
+            m.nodes.filter(_.id != a.id).flatMap { b =>
+              val (ox, oy) = (b.x - a.x, b.y - a.y)
+              val along = ox * dx + oy * dy
+              val across = (ox * dy - oy * dx).abs
+              Option.when(along > 1)(b -> (along + 2.5 * across))
+            }.minByOption(_._2).map(_._1)
+        next.foreach { n => selection.set(Some(n.id)); reveal(n) }
+      }
+
     def onKey(e: dom.KeyboardEvent): Unit =
       val tag = e.target.asInstanceOf[dom.Element].tagName
-      if tag != "INPUT" && tag != "TEXTAREA" && tag != "SELECT" && !Modal.isOpen && !e.ctrlKey && !e.metaKey then
+      if tag != "INPUT" && tag != "TEXTAREA" && tag != "SELECT" && !Modal.isOpen && !e.ctrlKey && !e.metaKey && !e.altKey && !Keyboard.busy then
+        def nav(dx: Int, dy: Int): Unit = { e.preventDefault(); step(dx, dy) }
         e.key match
           case "+" | "=" => zoomCenter(1.25)
           case "-"       => zoomCenter(0.8)
           case "0"       => fit()
           case "Escape"  => selection.set(None)
+          case "h" | "ArrowLeft"  => nav(-1, 0)
+          case "l" | "ArrowRight" => nav(1, 0)
+          case "k" | "ArrowUp"    => nav(0, -1)
+          case "j" | "ArrowDown"  => nav(0, 1)
+          case " " =>
+            // expand / collapse the selected deck (the root and cards have nothing to fold)
+            selection.now().flatMap(current().byId.get).filter(_.kind == MapNodeKind.Deck).foreach { n => e.preventDefault(); toggle(n.id) }
+          case "Enter" | "e" =>
+            selection.now().flatMap(current().byId.get).foreach { n =>
+              n.kind match
+                case MapNodeKind.Card => s.now.cards.find(_.id == n.id).foreach { c => e.preventDefault(); Editor.openEdit(c) }
+                case MapNodeKind.Deck if e.key == "Enter" => e.preventDefault(); Router.go(Page.Study(n.id, "review"))
+                case _ => ()
+            }
           case _         => ()
 
     def nodeView(n: MapNode, m: MindMap, q: String, sel: Option[String], links: Boolean): SvgElement =

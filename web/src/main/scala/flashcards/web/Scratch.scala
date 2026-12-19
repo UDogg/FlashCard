@@ -102,11 +102,44 @@ object Scratch:
           else
             close()
             Router.go(Page.Browse("\"" + target + "\""))
+        case Effect.Scroll(win, to) => scroll(win, to)
+        case Effect.PasteClipboard(after, count) =>
+          val clip = dom.window.navigator.asInstanceOf[js.Dynamic].clipboard
+          if js.isUndefined(clip) || js.isUndefined(clip.readText) then state.update(_.map(_.msg("The browser won't share the clipboard here: paste with Ctrl+V")))
+          else
+            clip.readText().`then`({ (text: String) =>
+              state.update(_.map { e =>
+                val b = e.buf
+                val e1 = if after && b.point < Text.lineEnd(b.text, b.point) then Ed.moveTo(e, b.point + 1) else e
+                Keys.paste(e1, text.replace("\r\n", "\n") * math.max(1, count))
+              })
+              scheduleAutosave()
+            }, { (_: js.Any) => state.update(_.map(_.msg("Clipboard access was refused: paste with Ctrl+V"))) })
         case Effect.Clipboard(text) =>
           val clip = dom.window.navigator.asInstanceOf[js.Dynamic].clipboard
           if !js.isUndefined(clip) then
             try clip.writeText(text).`catch`((_: js.Any) => ())
             catch case _: Throwable => ()
+    }
+
+  private def scroll(win: Int, to: ScrollTo): Unit =
+    winBody(win).foreach { el =>
+      to match
+        case ScrollTo.Lines(n) => el.scrollTop = el.scrollTop + n * lineH
+        case ScrollTo.Pages(n) => el.scrollTop = el.scrollTop + n * math.max(lineH, el.clientHeight - 2 * lineH)
+        case ScrollTo.Top | ScrollTo.Center | ScrollTo.Bottom =>
+          Option(el.querySelector(".sc-row.cur-line")).map(_.asInstanceOf[dom.html.Element]).foreach { r =>
+            el.scrollTop = to match
+              case ScrollTo.Top    => r.offsetTop - 6
+              case ScrollTo.Center => r.offsetTop - el.clientHeight / 2 + r.offsetHeight / 2
+              case _               => r.offsetTop - el.clientHeight + r.offsetHeight + 6
+          }
+        case ScrollTo.Cols(n) => el.scrollLeft = el.scrollLeft + n * 8.4
+        case ScrollTo.ColStart => el.scrollLeft = 0
+        case ScrollTo.ColEnd => el.scrollLeft = el.scrollWidth.toDouble
+      scrolls(win) = (el.scrollTop, el.scrollLeft)
+      val selected = state.now().exists(_.winId == win)
+      if selected && !to.isInstanceOf[ScrollTo.Pages] then skipAutoScroll = true
     }
 
   // ---- keys ---------------------------------------------------------------------------------------
@@ -128,6 +161,7 @@ object Scratch:
     if e.metaKey || Set("Shift", "Control", "Alt", "Meta", "CapsLock", "OS", "Fn", "AltGraph", "Dead", "Unidentified", "Process").contains(k) then None
     else
       val mods = (if e.ctrlKey then "C-" else "") + (if e.altKey then "M-" else "")
+      if k.length >= 2 && k.length <= 3 && k.head == 'F' && k.tail.forall(_.isDigit) then return Some(mods + (if e.shiftKey then "S-" else "") + s"<f${k.tail}>")
       specials.get(k) match
         case Some("TAB") if e.shiftKey => Some(mods + "<backtab>")
         case Some(s) =>
@@ -144,11 +178,46 @@ object Scratch:
 
   private def tzMinutes: Int = -new js.Date().getTimezoneOffset().toInt
 
-  private def pageLines: Int = body.map(b => math.max(4, (b.clientHeight / 22.0).toInt - 2)).getOrElse(20)
+  private val lineH = 22.0
+
+  /** Scroll offsets per window id: windows are redrawn on every key, so their scroll is kept here. */
+  private val scrolls = scala.collection.mutable.Map.empty[Int, (Double, Double)]
+  private var skipAutoScroll = false
+
+  private def winBodies: Seq[dom.html.Element] =
+    body.toSeq.flatMap { b =>
+      val ns = b.querySelectorAll(".sc-wbody")
+      (0 until ns.length).map(i => ns(i).asInstanceOf[dom.html.Element])
+    }
+
+  private def winBody(id: Int): Option[dom.html.Element] = winBodies.find(_.getAttribute("data-win") == id.toString)
+
+  private def selectedBody: Option[dom.html.Element] =
+    body.flatMap(b => Option(b.querySelector(".sc-win.sel .sc-wbody")).map(_.asInstanceOf[dom.html.Element]))
+
+  private def pageLines: Int = selectedBody.orElse(body).map(b => math.max(4, (b.clientHeight / lineH).toInt - 2)).getOrElse(20)
+
+  /** First and last visible line of every window, for H, M and L. */
+  private def views(): Map[Int, (Int, Int)] =
+    winBodies.flatMap { el =>
+      val rows = el.querySelectorAll(".sc-row")
+      val top = el.scrollTop
+      val bottom = top + el.clientHeight
+      var first = -1
+      var last = -1
+      (0 until rows.length).foreach { i =>
+        val r = rows(i).asInstanceOf[dom.html.Element]
+        if r.offsetTop + r.offsetHeight > top + 1 && r.offsetTop < bottom - 1 then
+          val l = r.getAttribute("data-l").toInt
+          if first < 0 then first = l
+          last = l
+      }
+      Option.when(first >= 0)(el.getAttribute("data-win").toInt -> (first, last))
+    }.toMap
 
   private def press(k: String): Unit =
     state.now().foreach { ed0 =>
-      val ed = Keys.press(ed0.copy(now = Ui.now(), tzMinutes = tzMinutes, pageLines = pageLines), k)
+      val ed = Keys.press(ed0.copy(now = Ui.now(), tzMinutes = tzMinutes, pageLines = pageLines, views = views()), k)
       commit(ed)
       scheduleAutosave()
     }
@@ -208,8 +277,7 @@ object Scratch:
         div(
           cls := "sc-body",
           onMountCallback(c => body = Some(c.thisNode.ref)),
-          onMouseDown --> { e => e.preventDefault(); clickTo(e); focusSoon() },
-          child <-- ed.map(renderBuffer)
+          child <-- ed.map(renderLayout)
         ),
         textArea(
           cls := "sc-input",
@@ -235,7 +303,6 @@ object Scratch:
             scheduleAutosave()
           }
         ),
-        div(cls := "sc-modeline", child <-- ed.map(modeLine)),
         div(cls := "sc-echo", child <-- ed.map(echo))
       )
     )
@@ -264,15 +331,58 @@ object Scratch:
         })
       }
 
-  private def renderBuffer(ed: Ed): HtmlElement =
-    val b       = ed.buf
+  /** The window tree: splits side by side or stacked, each window with its own mode line. */
+  private def renderLayout(ed0: Ed): HtmlElement =
+    val ed = ed0.synced
+    def go(l: Layout): HtmlElement = l match
+      case Layout.Leaf(id) => renderWindow(ed, id)
+      case Layout.Split(side, a, b, r) =>
+        div(
+          cls := (if side then "sc-split sc-h" else "sc-split sc-v"),
+          div(cls := "sc-pane", styleAttr := f"flex: ${r}%.4f 1 0", go(a)),
+          div(cls := "sc-pane", styleAttr := f"flex: ${1 - r}%.4f 1 0", go(b))
+        )
+    div(cls := "sc-layout", go(ed.layout), onMountCallback(_ => scrollToCursor()))
+
+  private def renderWindow(ed: Ed, id: Int): HtmlElement =
+    val i = ed.wins.indexWhere(_.id == id)
+    val w = ed.wins(i)
+    val selected = i == ed.sel
+    val b0 = ed.bufs(math.min(w.buf, ed.bufs.length - 1))
+    val b = if selected then ed.buf else b0.copy(point = math.min(w.point, b0.text.length))
+    div(
+      cls := "sc-win",
+      cls("sel") := selected,
+      div(
+        cls := "sc-wbody",
+        dataAttr("win") := id.toString,
+        onMountCallback { c =>
+          scrolls.get(id).foreach { (top, left) =>
+            c.thisNode.ref.scrollTop = top
+            c.thisNode.ref.scrollLeft = left
+          }
+        },
+        inContext(el => onScroll --> { _ => scrolls(id) = (el.ref.scrollTop, el.ref.scrollLeft) }),
+        onMouseDown --> { e =>
+          e.preventDefault()
+          if !selected then state.update(_.map(x => Windows.selectId(x.copy(mini = None, pending = Nil), id)))
+          clickTo(e)
+          focusSoon()
+        },
+        renderBuffer(ed, b, selected)
+      ),
+      div(cls := "sc-modeline", modeLine(ed, b, selected))
+    )
+
+  private def renderBuffer(ed: Ed, b: Buf, selected: Boolean): HtmlElement =
     val ls      = b.lines
     val hid     = Org.hidden(ls, b.folds)
     val blocks  = Org.blockFlags(ls)
-    val sel     = ed.selection
+    val sel     = if selected then ed.selRanges else Vector.empty
     val matches = if ed.highlight then ed.search.map((p, _) => Search.all(b.text, p, 0, b.text.length)).getOrElse(Vector.empty) else Vector.empty
     val curLine = b.line
     val relative = !ed.emacsKeys
+    val showCursor = !selected || ed.mini.forall(_.kind.isInstanceOf[MiniKind.ISearch])
     val rows = scala.collection.mutable.ArrayBuffer.empty[HtmlElement]
     var off = 0
     var i = 0
@@ -284,26 +394,31 @@ object Scratch:
           if !ed.lineNumbers then ""
           else if relative && i != curLine then math.abs(i - curLine).toString
           else (i + 1).toString
-        rows += renderLine(ls(i), i, start, blocks(i), if i == curLine && ed.mini.forall(_.kind.isInstanceOf[MiniKind.ISearch]) then Some(b.point - start) else None,
-          sel, matches, num, b.folds.contains(i) && Org.level(ls(i)) > 0, i == curLine, ed.blockCursor)
+        rows += renderLine(ls(i), i, start, blocks(i), if i == curLine && showCursor then Some(b.point - start) else None,
+          sel, matches, num, b.folds.contains(i) && Org.level(ls(i)) > 0, i == curLine)
       i += 1
     div(
       cls := "sc-lines",
-      cls("block-cursor") := ed.blockCursor,
+      cls("block-cursor") := !selected || ed.blockCursor,
+      cls("replace-cursor") := selected && !ed.emacsKeys && ed.vs == VState.Replace,
       cls("numbers") := ed.lineNumbers,
-      rows.toSeq,
-      onMountCallback(_ => scrollToCursor())
+      rows.toSeq
     )
 
   private def scrollToCursor(): Unit =
     dom.window.requestAnimationFrame { _ =>
-      body.foreach { b =>
-        Option(b.querySelector(".cur")).foreach(_.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "nearest", inline = "nearest")))
-      }
+      if skipAutoScroll then skipAutoScroll = false
+      else
+        selectedBody.foreach { b =>
+          Option(b.querySelector(".cur")).foreach(_.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "nearest", inline = "nearest")))
+          state.now().foreach(e => scrolls(e.winId) = (b.scrollTop, b.scrollLeft))
+        }
     }
 
-  private def renderLine(line: String, idx: Int, start: Int, inBlock: Boolean, cursor: Option[Int], sel: Option[(Int, Int)],
-                         matches: Vector[(Int, Int)], num: String, folded: Boolean, current: Boolean, block: Boolean): HtmlElement =
+  private def ctl(c: Char): Boolean = c < ' ' && c != '\t' || c == '\u007f'
+
+  private def renderLine(line: String, idx: Int, start: Int, inBlock: Boolean, cursor: Option[Int], sel: Vector[(Int, Int)],
+                         matches: Vector[(Int, Int)], num: String, folded: Boolean, current: Boolean): HtmlElement =
     val n = line.length
     val classes = Array.fill(n)("")
     Org.spans(line, inBlock).foreach(sp => (sp.start until math.min(sp.end, n)).foreach(j => classes(j) = sp.cls))
@@ -314,12 +429,14 @@ object Scratch:
     while j < n do
       val key = (classes(j), inSel(start + j), inMatch(start + j), cursor.contains(j))
       var k = j + 1
-      while k < n && (classes(k), inSel(start + k), inMatch(start + k), cursor.contains(k)) == key && !cursor.contains(j) do k += 1
+      while k < n && (classes(k), inSel(start + k), inMatch(start + k), cursor.contains(k)) == key && !cursor.contains(j) && !ctl(line.charAt(k)) && !ctl(line.charAt(j)) do k += 1
       val (c, s, m, cur) = key
+      val isCtl = ctl(line.charAt(j))
       runs += span(
-        cls := ((if c.nonEmpty then List(s"o-$c") else Nil) ++ (if s then List("sel") else Nil) ++ (if m then List("match") else Nil) ++ (if cur then List("cur") else Nil)).mkString(" "),
+        cls := ((if c.nonEmpty then List(s"o-$c") else Nil) ++ (if s then List("sel") else Nil) ++ (if m then List("match") else Nil) ++
+          (if cur then List("cur") else Nil) ++ (if isCtl then List("ctl") else Nil)).mkString(" "),
         dataAttr("o") := (start + j).toString,
-        line.substring(j, k)
+        if isCtl then (if line.charAt(j) == '\u007f' then "^?" else s"^${(line.charAt(j) + 64).toChar}") else line.substring(j, k)
       )
       j = k
     if cursor.contains(n) then runs += span(cls := "cur eol", dataAttr("o") := (start + n).toString, " ")
@@ -328,26 +445,35 @@ object Scratch:
     div(
       cls := "sc-row",
       cls("cur-line") := current,
+      dataAttr("l") := idx.toString,
       span(cls := "sc-num", num),
       div(cls := "sc-text", cls("sel-line") := selectedEmpty, dataAttr("e") := (start + n).toString, runs.toSeq)
     )
 
-  private def modeLine(ed: Ed): HtmlElement =
-    val b = ed.buf
+  private def modeLine(ed: Ed, b: Buf, selected: Boolean): HtmlElement =
     val l = b.line + 1
     val c = Text.col(b.text, b.point)
     val pct =
       val total = Text.lineCount(b.text)
       if total <= 1 then "All" else s"${(b.line * 100) / math.max(1, total - 1)}%"
+    val tag = if selected then ed.stateTag else if !ed.evil then "Emacs" else if b.emacsState then "<E>" else "<N>"
+    val rec = ed.kmacro match
+      case Some((Some(r), _)) => s"recording @$r"
+      case Some((None, _))    => "Def"
+      case None               => ""
     div(
-      span(cls := s"sc-state st-${ed.stateTag.filter(_.isLetter).toLowerCase}", ed.stateTag),
+      span(cls := s"sc-state st-${tag.filter(_.isLetter).toLowerCase}", cls("dim") := !selected, tag),
       span(cls := "sc-mod", if b.readOnly then "%%" else if b.modified then "**" else "--"),
       span(cls := "sc-name", b.name),
       span(cls := "sc-pos", s"L$l:C$c  $pct"),
-      span(cls := "sc-major", "Org"),
+      span(cls := "sc-major", if ed.abbrevMode then "Org Abbrev" else "Org"),
+      if selected && rec.nonEmpty then span(cls := "sc-rec", rec) else emptyNode,
+      if selected && ed.uarg.isDefined then span(cls := "sc-rec", ed.uarg.get.label) else emptyNode,
       if b.source.isInstanceOf[Source.Outline] then span(cls := "sc-hint", "deck outline — C-x C-s / :w applies it") else emptyNode,
       span(cls := "sc-spacer"),
-      span(cls := "sc-hint", if !ed.evil then "Emacs keys · C-c v: Vim keys · C-c SPC h: help" else if b.emacsState then "Emacs keys here · C-z: back to Vim" else "SPC h: help · C-z: Emacs keys · C-c v: Vim off")
+      if selected && Windows.count(ed) == 1 then
+        span(cls := "sc-hint", if !ed.evil then "Emacs keys · F1 k: what is this key? · C-x 3: split · C-c v: Vim keys" else if b.emacsState then "Emacs keys here · C-z: back to Vim" else "SPC h: help · SPC H k: describe key · C-w v: split · C-z: Emacs keys")
+      else emptyNode
     )
 
   /** Minibuffer with completions, which-key hints for a pending prefix, or the last message. */
@@ -382,16 +508,27 @@ object Scratch:
       case "SPC" :: r          => (Keys.leader, r)
       case "M-SPC" :: r        => (Keys.leader, r)
       case "C-c" :: "SPC" :: r => (Keys.leader, r)
+      case List("C-w")         => (Keys.windowKeys.map((k, c) => List(k) -> c), Nil)
       case r                   => (Keys.global, r)
     map.toList.filter((k, _) => k.length > rest.length && k.startsWith(rest)).groupBy(_._1(rest.length)).toList.sortBy(_._1.toLowerCase).map { (k, xs) =>
       xs.find(_._1.length == rest.length + 1) match
         case Some((_, cmd)) => (k, cmd)
         case None           => (k, "+" + (k match
           case "b" => "buffer"
+          case "H" | "<f1>" => "help"
+          case "w" => "window"
+          case "i" if rest.isEmpty => "insert"
+          case "i" => "inverse"
+          case "4" => "other window"
+          case "5" => "frame"
+          case "r" => "rectangle / register"
+          case "a" => "abbrev"
+          case "ESC" => "repeat"
           case "f" => "file"
           case "m" => "org"
           case "t" => "toggle"
           case "n" => "notes"
+          case "s" if rest == List("m") => "subtree"
           case "s" => "search"
           case "o" => "open"
           case "q" => "quit"

@@ -91,7 +91,7 @@ object SettingsView:
           storage(s),
           h3(cls := "mt", "Security"),
           num("Auto-lock after (minutes, 0 = never)", _.autoLockMinutes, (x, d) => x.copy(autoLockMinutes = d.toInt), 0, 1440, 1),
-          p(cls := "small muted", s"Encryption: AES-256-GCM, key from PBKDF2-HMAC-SHA256 with ${"%,d".format(s.iterations)} iterations."),
+          p(cls := "small muted", s"Encryption: AES-256-GCM. Each save's key combines your passphrase (PBKDF2-HMAC-SHA256, ${"%,d".format(s.iterations)} iterations) with a fresh ML-KEM-768 (NIST FIPS 203, post-quantum) shared secret through HKDF-SHA256."),
           button(cls := "btn", "Change passphrase…", onClick --> { _ => changePassphrase(s) }),
           h3(cls := "mt", "Danger zone"),
           div(
