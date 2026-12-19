@@ -75,13 +75,14 @@ object DashboardView:
           val cnt   = Study.counts(v, Set(d.id), now, clock)
           val cards = v.cards.count(c => c.deckId == d.id)
           tr(
+            dataAttr("kb-item") := "",
             cls("archived") := d.archived,
             td(
               div(
                 cls := "deck-name",
                 paddingLeft := s"${depth * 18}px",
                 span(cls := "dot", backgroundColor := d.color),
-                a(href := Router.hash(Page.Browse(s"\"deck:${d.name}\"")), d.path.lastOption.getOrElse(d.name)),
+                a(dataAttr("kb-alt") := "", href := Router.hash(Page.Browse(s"\"deck:${d.name}\"")), d.path.lastOption.getOrElse(d.name)),
                 if d.archived then span(cls := "badge", "archived") else emptyNode
               ),
               if d.description.nonEmpty then small(cls := "muted deck-desc", paddingLeft := s"${depth * 18 + 18}px", d.description) else emptyNode
@@ -92,7 +93,7 @@ object DashboardView:
             td(cls := "num due", cnt.review.toString),
             td(
               cls := "actions",
-              button(cls := "btn small primary", disabled := (cnt.total == 0), "Study", onClick --> { _ => Router.go(Page.Study(d.id, "review")) }),
+              button(cls := "btn small primary", dataAttr("kb-open") := "", disabled := (cnt.total == 0), "Study", onClick --> { _ => Router.go(Page.Study(d.id, "review")) }),
               button(cls := "btn small opt", "Cram", title := "Practice every card, ignoring the schedule", onClick --> { _ => Router.go(Page.Study(d.id, "cram")) }),
               button(cls := "btn small opt", "Quiz", title := "Multiple choice practice", onClick --> { _ => Router.go(Page.Study(d.id, "quiz")) }),
               button(cls := "icon opt", title := "Add card to this deck", "+", onClick --> { _ => Editor.openNew(Some(d.id)) }),

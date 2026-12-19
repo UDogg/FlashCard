@@ -170,6 +170,10 @@ versions open as before and are upgraded to post-quantum encryption the next tim
 Dashboard · Study · Browse · Outline · Mind map · Statistics · Import / Export · Sync · Settings ·
 Audit log · Help · **Scratch notes**. The footer shows how many cards and decks the vault holds.
 
+You never need the mouse: **g** then a letter opens any page (`g b` Browse, `g s` Study, …), **[** / **]**
+step through the menu, and **f** labels everything clickable with letters to type. **Ctrl+/** shows
+every shortcut. See [Mouse-free navigation](#mouse-free-navigation).
+
 ### Undo
 
 Almost every change can be undone with **Ctrl+Z** (or ⌘Z) outside text fields, or with the **Undo**
@@ -475,6 +479,9 @@ as leaves.
 - **Dashed curves** are `[[wiki-links]]` between cards.
 - **Drag** to pan. **Scroll** to zoom around the pointer. **+ / − / 0** zoom in, zoom out and fit.
   **Esc** clears the selection.
+- **Keyboard:** **h j k l** or the **arrows** jump to the nearest node in that direction (the first
+  press selects the centre) and pan to keep it in view. **Space** folds or unfolds the selected deck,
+  **Enter** studies the selected deck or edits the selected card, **e** edits the selected card.
 - **Highlight…** box: dims everything that doesn't match.
 - **Cards** and **[[Links]]** checkboxes hide cards or links. **Collapse all** / **Expand all**. The
   small circle on a deck folds that branch. A `+N` badge shows hidden cards, and big decks show a
@@ -511,11 +518,11 @@ buttons; tap the text to place the cursor.
 - **`*scratch*`**: always there, saved in the vault.
 - **Notes** (`title.org`): create with `SPC b N`, `SPC n n`, `:e name`, `C-x C-f name`. Rename with
   `SPC f r`, `:rename`, `C-x C-w`; a `#+TITLE:` line also sets the name. Delete with `SPC f D`,
-  `:Delete` or `:rm` (`:delete` deletes lines, as in Vim).
+  `:delete` (with no line range), `:Delete` or `:rm`; `:d` and `:3,5delete` still delete lines.
 - **`*outline: Deck*`**: every deck (and *All decks*) as [Outline](#10-outline-org-mode) text. Edit
   it, then `:w` / `C-x C-s` / `C-c C-c` to **apply it to your cards**. The buffer reloads with the
   new IDs.
-- **`*help*`**: the full key reference as a foldable Org document (`SPC h h`, `C-h ?`, `?` button). `q` closes it.
+- **`*help*`**: the full key reference as a foldable Org document (`SPC h`, `F1 ?`, `?` button). `q` closes it.
 - **`*Notes*`**, **`*Buffer List*`**, **`*Registers*`**, **`*Marks*`**, **`*Lookup*`**, **`*Shell Command Output*`**: read-only lists; `RET` opens the entry, `q` closes them.
 
 Notes are **encrypted with the vault**, sync with GitHub, merge across devices (newest edit wins, a
@@ -523,7 +530,7 @@ delete on any device sticks), and appear in the command palette. They save about
 you stop typing, on `:w`, when you close, and before the vault locks. A ● in the tab or `**` in the
 mode line means unsaved changes.
 
-Switch buffers with `SPC ,` / `C-x b` (open buffers, then notes, then deck outlines), `SPC TAB` (last
+Switch buffers with `SPC ,` / `C-x b` / `C-x C-b` / `:ls` (open buffers, then notes, then deck outlines), `SPC TAB` (last
 buffer), `]b` / `[b`, `gt` / `gT`, or click a tab. The list narrows as you type: space-separated
 words can come in any order.
 
@@ -549,7 +556,7 @@ Show two buffers side by side, or the same note twice, each with its own cursor.
 | `C-w v`, `SPC w v` | `C-x 3` | `:vs [note]` | Split to the right |
 | `C-w s`, `SPC w s` | `C-x 2` | `:sp [note]` | Split below |
 | `C-w w`, `C-w h/j/k/l` | `C-x o` | `:wincmd w` | Go to the next / a neighbouring window (or click it) |
-| `C-w c`, `C-w q` | `C-x 0` | `:close`, `:q` | Close this window (`:q` in the last window closes the editor) |
+| `C-w c`, `C-w q` | `C-x 0` | `:close`, `:q` | Close this window (`:q` or `C-x 0` in the last window saves and closes the editor) |
 | `C-w o` | `C-x 1` | `:only` | Close the other windows |
 | `C-w =`, `C-w + - < >` | `C-x +`, `C-x ^ { }` | | Balance / resize |
 | `C-w x`, `C-w r`, `C-w H/J/K/L` | | | Swap, rotate, move a window to an edge |
@@ -575,7 +582,7 @@ recorded · the pending prefix argument · a hint. The selected window's mode li
 | Dired (`C-x d`) | `*Notes*`: your notes, newest first; `RET` opens one |
 | Frames (`C-x 5 …`) | Windows |
 | Spelling (`M-$`, `ispell`) | Your browser's own spell checker (right-click a word) |
-| Info (`C-h i`), customize, `global-set-key` | The `*help*` buffer; settings and bindings are fixed by design |
+| Info (`C-h i`, here `F1 i`), customize, `global-set-key` | The `*help*` buffer; settings and bindings are fixed by design |
 | Suspend (`C-z` with Vim keys off) | Saves every note and hides the editor |
 | `C-s` / `C-q` terminal flow control | Not a terminal: `C-s` searches and `C-q` inserts the next key literally |
 | Ctrl+W, Ctrl+N, Ctrl+T (the browser keeps them) | `M-x kill-region` (or `ESC w` to copy); the arrow keys for `C-n`; `C-x C-t` or `M-t` |
@@ -583,9 +590,9 @@ recorded · the pending prefix argument · a hint. The selected window's mode li
 
 ### Complete key reference
 
-This is the same text as the `*help*` buffer (`SPC h h`, `C-h ?`, the **?** button), generated from
-the editor's own key tables. Ask the editor about any single key with `SPC h k` / `C-h k`, find the key
-for a command with `SPC h w` / `C-h w`, and search commands with `SPC h a` / `C-h a`.
+This is the same text as the `*help*` buffer (`SPC h`, `F1 ?`, the **?** button), generated from
+the editor's own key tables. Ask the editor about any single key with `SPC H k` / `F1 k`, find the key
+for a command with `SPC H w` / `F1 w`, and search commands with `SPC H a` / `F1 a`.
 
 #### Opening and closing
 
@@ -606,6 +613,8 @@ Vim keys are on by default, set up so you learn the Emacs keys along the way:
 - C-z flips the current buffer to pure Emacs keys and back
 - C-c v (SPC t e) turns Vim keys off and on everywhere
 - M-SPC is the leader from insert state, C-c SPC the leader without Vim keys
+- Help: SPC h (Vim), C-c SPC h (Emacs keys) or F1 ?; describe a key with SPC H k or F1 k
+- C-h deletes backward (in Emacs keys and insert state) and moves left in normal state
 - Prefix arguments (Emacs keys): C-u (×4), C-u 12, M-5, M-- (negative); C-u 3 C-f moves 3, C-u 8 - types 8 dashes
 
 #### Windows
@@ -659,12 +668,20 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `SPC ;` | Evaluate arithmetic (C-u: insert the result) |
 | `SPC <` | Switch buffer: open buffers, notes, deck outlines |
 | `SPC ?` | Vim → Emacs cheat sheet |
+| `SPC H a` | List commands whose name or description matches |
+| `SPC H b` | Every key, in *help* |
+| `SPC H f` | Say what a command does and where it is |
+| `SPC H h` | Key reference (*help*) |
+| `SPC H k` | Say what a key does |
+| `SPC H m` | How the editor works, in *help* |
+| `SPC H t` | The key reference is the tutorial: *help* |
+| `SPC H w` | Say which keys run a command |
 | `SPC SPC` | Open or create a note |
 | `SPC TAB` | Toggle to the previous buffer |
 | SPC ` | Toggle to the previous buffer |
 | `SPC b B` | List buffers in another window; RET opens one |
 | `SPC b N` | Create a note |
-| `SPC b R` | Rename this note |
+| `SPC b R` | Throw away unsaved changes (Vim :e!) |
 | `SPC b S` | Save every modified note |
 | `SPC b b` | Switch buffer: open buffers, notes, deck outlines |
 | `SPC b d` | Close this buffer (saves it first) |
@@ -672,7 +689,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `SPC b k` | Close this buffer (saves it first) |
 | `SPC b n` | Next buffer |
 | `SPC b p` | Previous buffer |
-| `SPC b r` | Throw away unsaved changes (Vim :e!) |
+| `SPC b r` | Rename this note |
 | `SPC b s` | Save the note (or apply the deck outline) |
 | `SPC b x` | Open the *scratch* buffer |
 | `SPC f D` | Delete this note from the vault |
@@ -681,14 +698,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `SPC f i` | Insert a whole note at point |
 | `SPC f r` | Rename this note |
 | `SPC f s` | Save the note (or apply the deck outline) |
-| `SPC h a` | List commands whose name or description matches |
-| `SPC h b` | Every key, in *help* |
-| `SPC h f` | Say what a command does and where it is |
-| `SPC h h` | Key reference (*help*) |
-| `SPC h k` | Say what a key does |
-| `SPC h m` | How the editor works, in *help* |
-| `SPC h t` | The key reference is the tutorial: *help* |
-| `SPC h w` | Say which keys run a command |
+| `SPC h` | Key reference (*help*) |
 | `SPC i r` | Show every register |
 | `SPC i s` | Expand the abbrev before point |
 | `SPC i y` | Choose any older kill to paste |
@@ -906,10 +916,10 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `:w :wa` | Save the note / every note (outline buffers apply to your cards) |
 | `:q :wq :x ZZ` | Close the window; the last one closes the editor (saving first) |
 | `:q! :qa` | Close without saving / close the editor |
-| `:e NOTE :e! :new :vnew` | Open or create a note; revert; new note in a split |
+| `:e NOTE :e! :new NOTE` | Open or create a note (:new, :enew, :vnew too); revert |
 | `:sp [NOTE] :vs [NOTE]` | Split the window below / to the right |
 | `:close :only :wincmd C` | Close the window, close the others, run C-w C |
-| `:b NAME :ls :bn :bp :bd` | Buffers |
+| `:b NAME :ls :bn :bp :bd` | Buffers (:ls opens the switcher) |
 | `:42 :d :3,7d :m 0 :t $ :j` | Go to line 42, delete, move, copy, join lines |
 | `:> :< :y :pu :k a` | Indent, outdent, yank, put, mark lines |
 | `:s/a/b/gci :%s :'<,'>s :& :&&` | Substitute (c asks each time, i ignores case); repeat |
@@ -922,7 +932,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `:set nu wrap ro tw=72` | Line numbers, wrapping, read-only, text width for gq (no… turns off) |
 | `:echo 2*3+1` | Calculator |
 | `:noh :f :sh :help :scratch` | Clear highlight, file info, *shell*, *help*, *scratch* |
-| `:rename NAME :Delete :emacs` | Rename or delete the note; toggle Vim keys |
+| `:rename NAME :delete :emacs` | Rename or delete the note (:delete with no range; also :Delete, :rm); toggle Vim keys |
 
 - Ranges: % whole buffer, . this line, $ last, 42, 'a mark a, '<,'> the selection, /pat/ next match, ?pat? previous; +N and -N offsets
 - Patterns are Vim style: \< \> word ends, \( \) groups, \{n,m}; lowercase searches ignore case
@@ -964,7 +974,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | Key | Does |
 |---|---|
 | `C-d` | Delete the next character |
-| `DEL` | Delete the previous character |
+| `DEL C-h` | Delete the previous character (help is on F1) |
 | `M-d` | Kill to the end of the word |
 | `M-DEL` | Kill back to the start of the word |
 | `C-k` | Kill to the end of the line; C-u 3 C-k three lines, M-0 C-k back to the line start |
@@ -1090,7 +1100,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-M-v` | Scroll the other window down (C-M-S-v up) |
 | `C-x 2` | Split the window: new one below, cursor stays |
 | `C-x 3` | Split the window: new one to the right, cursor stays |
-| `C-x 0` | Close this window |
+| `C-x 0` | Close this window; in the last one, save every note and close the editor |
 | `C-x 1` | Close every other window |
 | `C-x o` | Go to the next window (C-u N: N on) |
 | `C-x ^` | Make the window taller |
@@ -1157,7 +1167,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-x s` | Save every modified note |
 | `C-x i` | Insert a whole note at point |
 | `C-x C-v` | Open another note instead of this one |
-| `C-x C-w` | Save under a new name (renames the note) |
+| `C-x C-w` | Rename this note |
 | `C-x C-q` | Read-only on / off |
 | `C-x d` | List your notes, newest first (instead of a directory) |
 
@@ -1166,7 +1176,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | Key | Does |
 |---|---|
 | `C-x b` | Switch buffer: open buffers, notes, deck outlines |
-| `C-x C-b` | List buffers in another window; RET opens one |
+| `C-x C-b` | Switch buffer: open buffers, notes, deck outlines |
 | `C-x k` | Close this buffer (saves it first) |
 | `C-x <left>` | Previous buffer |
 | `C-x <right>` | Next buffer |
@@ -1216,13 +1226,14 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 
 | Key | Does |
 |---|---|
-| `C-h k` | Say what a key does |
-| `C-h f` | Say what a command does and where it is |
-| `C-h a` | List commands whose name or description matches |
-| `C-h w` | Say which keys run a command |
-| `C-h b` | Every key, in *help* |
-| `C-h m` | How the editor works, in *help* |
-| `C-h t` | The key reference is the tutorial: *help* |
+| `<f1> k` | Say what a key does |
+| `<f1> f` | Say what a command does and where it is |
+| `<f1> a` | List commands whose name or description matches |
+| `<f1> w` | Say which keys run a command |
+| `<f1> b` | Every key, in *help* |
+| `<f1> m` | How the editor works, in *help* |
+| `<f1> t` | The key reference is the tutorial: *help* |
+| `<f1> ?` | Key reference (*help*) |
 
 ##### Extended commands (M-x NAME)
 
@@ -1458,7 +1469,42 @@ Type a few letters (fuzzy match), then **↑ ↓** and **Enter**; **Esc** closes
 | **Ctrl+K** / **⌘K** | Command palette |
 | **Ctrl+Z** / **⌘Z** | Undo the last change |
 | **Ctrl+`** or **Alt+X** | Scratch editor |
-| **Esc** | Close a dialog; leave focus mode |
+| **Ctrl+/** or **g ?** | Shortcut sheet: every key on one screen (also on the Help page) |
+| **Esc** | Close a dialog; leave a text box; leave focus mode |
+
+### Mouse-free navigation
+
+Every page, dialog and button can be reached from the keyboard. None of these keys fire while you
+type in a field (press **Esc** to leave it first) or while the scratch editor is open.
+
+**Link hints.** Press **f** and every button, link, field and clickable row on screen gets a small
+yellow label of one or two letters. Type a label to click that thing (a text box or menu gets the
+cursor instead). **Backspace** takes back a letter, **Esc** cancels. With a dialog open, only the
+dialog is labelled. In study, **f** flags the card, so use **F** (it works on every page). Hints
+also work on the unlock screen.
+
+**Go to a page** with **g** then a letter, Gmail style:
+
+| Keys | Page | Keys | Page |
+|---|---|---|---|
+| `g d` | Dashboard | `g i` | Import / Export |
+| `g s` | Study | `g y` | Sync |
+| `g b` | Browse | `g ,` | Settings |
+| `g o` | Outline | `g a` | Audit log |
+| `g m` | Mind map | `g h` | Help |
+| `g t` | Statistics | `g n` | Scratch notes |
+
+**[** and **]** step to the previous or next page in menu order. **g g** and **G** go to the top and
+bottom of the page (in a list, the first and last row).
+
+**Lists.** On the dashboard deck table and the browse table, **j** / **k** (or **↓** / **↑** once a
+row is picked) move a highlighted row. **Enter** or **o** opens it: on the dashboard it studies the
+deck (or browses it when nothing is due), in browse it edits the card. **O** browses the deck's
+cards from the dashboard, **x** ticks a browse row for bulk actions, and **<** / **>** turn the browse
+pages.
+
+**Dialogs** take focus when they open: **Tab** and **Shift+Tab** cycle inside them, **Esc** closes
+them, and focus goes back to where you were.
 
 ### Links you can bookmark
 
@@ -1716,7 +1762,12 @@ server or a Raspberry Pi. Commit the vault file afterwards to sync it.
 ## 25. Shortcut cheat sheet
 
 **Anywhere:** `n` new card · `/` search · `?` help · `Shift+L` lock · `Ctrl/⌘+K` palette · `Ctrl/⌘+Z`
-undo · ``Ctrl+` `` / `Alt+X` scratch editor · `Esc` close / leave focus mode
+undo · ``Ctrl+` `` / `Alt+X` scratch editor · `Ctrl+/` shortcut sheet · `Esc` close / leave a text box /
+leave focus mode
+
+**Navigate:** `f` (or `F`) link hints · `g d/s/b/o/m/t/i/y/,/a/h/n` go to a page · `[` `]` previous /
+next page · `g g` / `G` top / bottom · lists: `j` `k` move, `Enter`/`o` open, `O` browse deck, `x` tick,
+`<` `>` pages
 
 **Studying:** `Space`/`Enter` reveal, then Good (or the suggestion) · `1 2 3 4` Again Hard Good Easy ·
 `e` edit · `f` flag · `t` speak · `b` bury · `s` suspend · `u`/`z` undo · `Esc` leave
@@ -1725,11 +1776,11 @@ undo · ``Ctrl+` `` / `Alt+X` scratch editor · `Esc` close / leave focus mode
 
 **Outline:** `Tab`/`Shift+Tab` demote / promote · `Alt+Enter` new heading · `Ctrl+S`/`Ctrl+Enter` apply
 
-**Mind map:** drag pan · wheel zoom · `+ − 0` zoom / fit · `Esc` deselect
+**Mind map:** `h j k l` / arrows move between nodes · `Space` fold · `Enter` study / edit · `e` edit · drag pan · wheel zoom · `+ − 0` zoom / fit · `Esc` deselect
 
 **Palette:** `↑ ↓` move · `Enter` run · `Esc` close
 
-**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h h` (or `C-h ?`) inside the editor shows them all.
+**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` (or `F1 ?`) inside the editor shows them all.
 
 **Terminal (`flashcards study`):** `Enter` reveal · `1–4` + Enter rate · `q` quit and save
 

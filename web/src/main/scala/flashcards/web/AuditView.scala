@@ -86,30 +86,8 @@ object HelpView:
         sectionTag(
           cls := "panel",
           h3("Keyboard shortcuts"),
-          table(
-            cls := "table compact",
-            tbody(
-              List(
-                "Space / Enter" -> "show answer, then answer Good (or the suggested rating)",
-                "1 2 3 4" -> "Again / Hard / Good / Easy (quiz: pick choice)",
-                "u  or  Ctrl+Z" -> "undo last answer / change",
-                "e" -> "edit current card",
-                "f" -> "cycle flag",
-                "t" -> "read the card aloud",
-                "s / b" -> "suspend / bury current card",
-                "Esc" -> "leave study, close dialogs",
-                "n" -> "new card",
-                "/" -> "search cards",
-                "Shift+L" -> "lock vault",
-                "Ctrl/⌘+K" -> "command palette: go anywhere, run anything, find any card",
-                "Ctrl+` or Alt+X" -> "scratch editor: Org-mode notes with Vim keys (SPC leader, C-z for Emacs keys) — SPC h inside lists every key",
-                "?" -> "this help",
-                "Outline: Tab / Shift+Tab" -> "demote / promote the heading under the caret",
-                "Outline: Alt+Enter, Ctrl+S" -> "new heading · apply the outline",
-                "Mind map: + − 0" -> "zoom in / out / fit (drag to pan)"
-              ).map { case (k, d) => tr(td(Ui.kbd(k)), td(d)) }
-            )
-          ),
+          p("Everything works without a mouse: ", Ui.kbd("f"), " labels every button and link (type a label to click it), ", Ui.kbd("g"), " then a letter jumps to a page, ", Ui.kbd("j"), " / ", Ui.kbd("k"), " walk lists. ", Ui.kbd("Ctrl+/"), " shows this sheet anywhere."),
+          Keyboard.sheetTables,
           h3(cls := "mt", "Card formatting"),
           p("Cards support a safe Markdown subset: ", code("**bold**"), " ", code("*italic*"), " ", code("`code`"), " ", code("~~strike~~"), " ", code("==highlight=="),
             ", lists, ", code("> quotes"), ", fenced code blocks, ", code("[links](https://…)"), " and ", code("![images](https://…)"), ". Paste or drop an image into the editor to embed it (encrypted with the card)."),

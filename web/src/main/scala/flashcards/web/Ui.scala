@@ -99,9 +99,28 @@ object Toasts:
 
 object Modal:
   val current: Var[Option[HtmlElement]] = Var(None)
-  def open(el: HtmlElement): Unit       = current.set(Some(el))
-  def close(): Unit                     = current.set(None)
-  def isOpen: Boolean                   = current.now().nonEmpty
+  private var returnFocus: Option[dom.HTMLElement] = None
+
+  def open(el: HtmlElement): Unit =
+    if current.now().isEmpty then
+      returnFocus = Option(dom.document.activeElement).collect { case h: dom.HTMLElement if h != dom.document.body => h }
+    current.set(Some(el))
+
+  def close(): Unit =
+    if current.now().nonEmpty then
+      current.set(None)
+      val back = returnFocus
+      returnFocus = None
+      // give focus back to whatever opened the dialog, once it is gone
+      dom.window.setTimeout(() => back.filter(_.isConnected).foreach(_.focus()), 0)
+
+  def isOpen: Boolean = current.now().nonEmpty
+
+  private val Focusable =
+    "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+
+  private def focusables(box: dom.Element): List[dom.HTMLElement] =
+    box.querySelectorAll(Focusable).toList.collect { case h: dom.HTMLElement if h.getClientRects().length > 0 => h }
 
   def view: HtmlElement =
     div(
@@ -109,7 +128,32 @@ object Modal:
         div(
           cls := "modal-backdrop",
           onMouseDown.filter(e => e.target == e.currentTarget) --> { _ => close() },
-          div(cls := "modal", role := "dialog", content)
+          div(
+            cls := "modal",
+            role := "dialog",
+            htmlAttr("aria-modal", com.raquo.laminar.codecs.StringAsIsCodec) := "true",
+            tabIndex := -1,
+            // focus the first control unless the content focused one itself
+            onMountCallback { ctx =>
+              val box = ctx.thisNode.ref
+              dom.window.setTimeout(
+                () => if !box.contains(dom.document.activeElement) then focusables(box).headOption.getOrElse(box).focus(),
+                0
+              )
+            },
+            // keep Tab inside the dialog
+            inContext { thisNode =>
+              onKeyDown.filter(_.key == "Tab") --> { (e: dom.KeyboardEvent) =>
+                val all = focusables(thisNode.ref)
+                if all.isEmpty then e.preventDefault()
+                else
+                  val a = dom.document.activeElement
+                  if e.shiftKey && (a == all.head || !thisNode.ref.contains(a)) then { e.preventDefault(); all.last.focus() }
+                  else if !e.shiftKey && (a == all.last || !thisNode.ref.contains(a)) then { e.preventDefault(); all.head.focus() }
+              }
+            },
+            content
+          )
         )
       })
     )

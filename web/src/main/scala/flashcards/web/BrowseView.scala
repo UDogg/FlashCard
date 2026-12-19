@@ -125,9 +125,9 @@ object BrowseView:
             if pages > 1 then
               div(
                 cls := "pager",
-                button(cls := "btn small", disabled := p == 0, "‹", onClick --> { _ => pageNo.set(p - 1) }),
+                button(cls := "btn small", dataAttr("kb-prev") := "", title := "Previous page (<)", disabled := p == 0, "‹", onClick --> { _ => pageNo.set(p - 1) }),
                 span(s" ${p + 1} / $pages "),
-                button(cls := "btn small", disabled := p >= pages - 1, "›", onClick --> { _ => pageNo.set(p + 1) })
+                button(cls := "btn small", dataAttr("kb-next") := "", title := "Next page (>)", disabled := p >= pages - 1, "›", onClick --> { _ => pageNo.set(p + 1) })
               )
             else emptyNode
           ),
@@ -153,6 +153,7 @@ object BrowseView:
                 else
                   visible.map { c =>
                     tr(
+                      dataAttr("kb-item") := "",
                       cls("suspended") := c.suspended,
                       cls("selected") <-- selected.signal.map(_.contains(c.id)),
                       td(
@@ -163,7 +164,7 @@ object BrowseView:
                           onClick.stopPropagation.mapToChecked --> { b => selected.update(sel => if b then sel + c.id else sel - c.id) }
                         )
                       ),
-                      td(cls := "clip", onClick --> { _ => Editor.openEdit(c) }, if c.flag > 0 then span(cls := "flag", backgroundColor := Ui.flagColor(c.flag)) else emptyNode, Markup.toPlain(c.front, 90)),
+                      td(cls := "clip", dataAttr("kb-open") := "", onClick --> { _ => Editor.openEdit(c) }, if c.flag > 0 then span(cls := "flag", backgroundColor := Ui.flagColor(c.flag)) else emptyNode, Markup.toPlain(c.front, 90)),
                       td(cls := "clip muted", onClick --> { _ => Editor.openEdit(c) }, Markup.toPlain(c.back, 60)),
                       td(cls := "nowrap", span(cls := "dot", backgroundColor := v.deckById.get(c.deckId).map(_.color).getOrElse("#888")), v.deckName(c.deckId)),
                       td(c.tags.map(t => span(cls := "tag", onClick --> { _ => query.set(s"tag:$t") }, t))),

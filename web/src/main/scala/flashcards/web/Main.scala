@@ -46,6 +46,7 @@ object App:
     )
     dom.window.addEventListener("beforeunload", (_: dom.Event) => session.now().foreach(_.saveNow()))
     registerServiceWorker()
+    Keyboard.install()
     val root = dom.document.getElementById("app")
     root.innerHTML = ""
     render(

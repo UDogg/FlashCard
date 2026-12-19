@@ -550,3 +550,15 @@ a.wikilink::before { content: "↗ "; font-size: .8em; opacity: .7; }
   .sc-hint { display: none; }
   .scratch-btn { display: none; } /* phones open it from the menu */
 }
+
+/* ---- keyboard navigation ---- */
+.modal:focus { outline: none; }
+.kb-hints { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
+.kb-hint { position: absolute; transform: translate(-4px, -6px); font: 700 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #1a1400; background: #ffd84d; border: 1px solid #b8960b; border-radius: 3px; padding: 2px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.kb-hint b { color: #a06a00; font-weight: 700; }
+tr.kb-cur > td { background: var(--accent-soft); }
+tr.kb-cur > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.kb-sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .25rem 1.5rem; }
+.kb-sheet h3 { margin: .9rem 0 .3rem; }
+.kb-sheet td:first-child { white-space: nowrap; }
+.modal:has(.kb-sheet-modal) { width: min(980px, 100%); }
