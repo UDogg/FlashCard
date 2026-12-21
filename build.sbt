@@ -4,7 +4,7 @@ ThisBuild / scalaVersion := "3.3.6"
 ThisBuild / version      := "2.2.0"
 ThisBuild / organization := "io.github.udogg.flashcards"
 
-val upickleVersion = "4.1.0"
+val upickleVersion = "4.4.3"
 val munitVersion   = "1.1.1"
 
 lazy val commonScalacOptions = Seq("-deprecation", "-feature", "-unchecked", "-Wunused:imports")
