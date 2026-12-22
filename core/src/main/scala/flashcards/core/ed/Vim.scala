@@ -420,7 +420,12 @@ object Vim:
     ed.reg match
       case Some('+' | '*') => ed.emit(Effect.PasteClipboard(after, n))
       case Some(r) => getReg(ed, r).fold(ed.msg(s"E353: Nothing in register $r"))(putKill(ed, _, after, n, gp))
+      case None if ed.sysClip => ed.emit(Effect.PutClipboard((if gp then "g" else "") + (if after then "p" else "P"), n))
       case None => putKill(ed, ed.kill, after, n, gp)
+
+  /** The rest of a `p`/`P`/`gp`/`gP` that waited for the system clipboard. */
+  private[ed] def putFromKill(ed: Ed, key: String, n: Int): Ed =
+    putKill(ed, ed.kill, after = key.endsWith("p"), n = math.max(1, n), gp = key.startsWith("g"))
 
   private def putKill(ed: Ed, k: Kill, after: Boolean, n: Int, gp: Boolean): Ed =
     if k.text.isEmpty then ed.msg("Nothing to paste")
@@ -1011,6 +1016,7 @@ object Vim:
               val s = t.substring(a, z).map(x => if x == '\n' then x else ch.head)
               exit(replace(ed, a, z, s, a))
             }
+          case List("p") | List("P") if ed.sysClip && ed.reg.isEmpty => ed.copy(pending = Nil).emit(Effect.PutClipboard("v" + rest.head, 1))
           case List("p") | List("P") =>
             val kill = ed.reg.filter(r => r != '+' && r != '*').flatMap(getReg(ed, _)).getOrElse(ed.kill)
             val deleted = t.substring(a, z)
@@ -1122,6 +1128,7 @@ object Vim:
           case List("<") =>
             exit(mapBlock(ed, c1, Int.MaxValue)(s => s.drop(math.min(2 * count.getOrElse(1), s.takeWhile(_ == ' ').length))))
           case List("J") => exit(join(at(ed, l1, 0), math.max(2, l2 - l1 + 1), spaces = true))
+          case List("p") | List("P") if ed.sysClip && ed.reg.isEmpty => ed.copy(pending = Nil).emit(Effect.PutClipboard("v" + rest.head, 1))
           case List("p") | List("P") =>
             val kill = ed.reg.filter(r => r != '+' && r != '*').flatMap(getReg(ed, _)).getOrElse(ed.kill)
             val e1 = mapBlock(ed, c1, c2)(_ => "")

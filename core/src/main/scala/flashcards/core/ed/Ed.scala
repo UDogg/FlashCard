@@ -82,6 +82,11 @@ enum Effect:
   case Scroll(win: Int, to: ScrollTo)
   /** Put the system clipboard, which can only be read asynchronously (`"+p`). */
   case PasteClipboard(after: Boolean, count: Int)
+  /**
+   * `p` / `P` / `gp` / `gP` (key "p", "P", "gp", "gP"), visual `p` / `P` ("vp", "vP") or `C-y` ("C-y") with the system clipboard in reach: read it,
+   * pass it to [[Ed.adoptClipboard]], then run the put with [[Ed.putNow]].
+   */
+  case PutClipboard(key: String, count: Int)
   /** Commit note `id`'s text to the repository at `path` as plain text; `sha` is the copy it replaces. */
   case PushFile(id: String, path: String, text: String, sha: String, force: Boolean)
   /** Read a plain-text file from the repository; the host answers with [[Coding.fetched]]. */
@@ -179,6 +184,8 @@ final case class Ed(
     qr: Option[QR] = None,
     await: Option[Await] = None,
     describing: Option[List[String]] = None,
+    /** The host can read the system clipboard: `p`, `P` and `C-y` then paste what was copied in other apps. */
+    sysClip: Boolean = false,
     abbrevs: Map[String, String] = Map.empty,
     abbrevMode: Boolean = false,
     dabbrev: Option[(Int, Int, String, List[String])] = None,
@@ -545,6 +552,26 @@ object Ed:
             else regs += '-' -> k0
         val e = ed.copy(ring = ring, regs = regs)
         if r.forall(c => c == '"' || c == '+' || c == '*') then e.emit(Effect.Clipboard(ring.head.text)) else e
+
+  /**
+   * Text copied in another app becomes the newest kill, so `p` and `C-y` paste it. Text the editor itself put on the
+   * clipboard (every yank and kill does) is already the newest kill and is left alone. Copied text that ends in a
+   * newline pastes as whole lines, as in Vim.
+   */
+  def adoptClipboard(ed: Ed, clip: String): Ed =
+    val t = clip.replace("\r\n", "\n")
+    val k = ed.kill
+    if t.isEmpty || t == k.text || t.stripSuffix("\n") == k.text.stripSuffix("\n") then ed
+    else ed.copy(ring = (Kill(t, linewise = t.endsWith("\n")) +: ed.ring).take(60))
+
+  /** Run a put that waited for the clipboard ([[Effect.PutClipboard]]) without asking for it again. */
+  def putNow(ed: Ed, key: String, count: Int): Ed =
+    val e0 = ed.copy(sysClip = false, reg = None)
+    val e1 = key match
+      case "C-y" => Emacs.yankKill(e0, 1)
+      case k if k.startsWith("v") => Keys.press(e0, k.drop(1))
+      case k     => Vim.putFromKill(e0, k, count)
+    e1.copy(sysClip = ed.sysClip)
 
   /** Contents of a Vim register (`None` for empty ones and for the clipboard, which is read asynchronously). */
   def getReg(ed: Ed, c: Char): Option[Kill] = c match

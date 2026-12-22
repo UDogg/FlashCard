@@ -52,7 +52,9 @@ object Help:
        §- Normal and visual state are Vim, with a Doom-style SPC leader
        §- Insert state uses Emacs keys: C-a/C-e line start/end, C-k kill to end,
        §  C-n/C-p/C-f/C-b move, M-f/M-b words, C-y paste, C-w kill word, C-u to the line start,
-       §  C-r x inserts register x, C-v or C-q inserts the next key literally
+       §  C-r x inserts register x, C-q inserts the next key literally
+       §- Ctrl+V pastes from the system clipboard in every state (Cmd+V on a Mac); p, P and C-y also paste
+       §  text copied in another app (the browser may ask once). Visual block moved to C-q
        §- C-z flips the current buffer to pure Emacs keys and back
        §- C-c v (SPC t e) turns Vim keys off and on everywhere
        §- M-SPC is the leader from insert state, C-c SPC the leader without Vim keys

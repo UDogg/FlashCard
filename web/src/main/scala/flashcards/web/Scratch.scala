@@ -119,6 +119,16 @@ object Scratch:
               })
               scheduleAutosave()
             }, { (_: js.Any) => state.update(_.map(_.msg("Clipboard access was refused: paste with Ctrl+V"))) })
+        case Effect.PutClipboard(key, count) =>
+          // p / P / C-y: paste what was copied in another app; if the browser won't say, paste the kill ring
+          val clip = dom.window.navigator.asInstanceOf[js.Dynamic].clipboard
+          val read: js.Promise[String] =
+            try clip.readText().asInstanceOf[js.Promise[String]]
+            catch case t: Throwable => js.Promise.reject(t)
+          read.`then`[Unit](
+            (text: String) => after(e => Ed.putNow(Ed.adoptClipboard(e, text), key, count)),
+            js.defined((_: Any) => after(e => Ed.putNow(e, key, count)))
+          )
         case Effect.PushFile(id, path, text, sha, force) =>
           s.pushPlain(path, text, sha, force).onComplete {
             case Success((blob, commit)) =>
@@ -193,6 +203,11 @@ object Scratch:
     "Equal" -> ("=", "+"), "Backquote" -> ("`", "~"), "Space" -> ("SPC", "SPC")
   )
 
+  /** Ctrl+V and friends paste, unless they finish a key sequence such as C-x C-v. */
+  private def browserPaste(e: dom.KeyboardEvent): Boolean =
+    keyName(e).exists(k => k == "C-v" || k == "C-S-v" || k == "S-<insert>") &&
+      state.now().forall(ed => ed.pending.isEmpty && ed.await.isEmpty && ed.describing.isEmpty)
+
   /** A browser key event in Emacs notation, or None for lone modifiers and keys left to the browser. */
   def keyName(e: dom.KeyboardEvent): Option[String] =
     val k = e.key
@@ -255,10 +270,15 @@ object Scratch:
 
   private def press(k: String): Unit =
     state.now().foreach { ed0 =>
-      val ed = Keys.press(ed0.copy(now = Ui.now(), tzMinutes = tzMinutes, pageLines = pageLines, views = views()), k)
+      val ed = Keys.press(ed0.copy(now = Ui.now(), tzMinutes = tzMinutes, pageLines = pageLines, views = views(), sysClip = canReadClipboard), k)
       commit(ed)
       scheduleAutosave()
     }
+
+  /** Whether the browser offers `navigator.clipboard.readText` (it may still ask, or refuse, when called). */
+  private def canReadClipboard: Boolean =
+    val clip = dom.window.navigator.asInstanceOf[js.Dynamic].clipboard
+    !js.isUndefined(clip) && clip != null && !js.isUndefined(clip.readText)
 
   private def scheduleAutosave(): Unit =
     autosave.foreach(dom.window.clearTimeout)
@@ -269,6 +289,9 @@ object Scratch:
       e.preventDefault()
       e.stopPropagation()
       close()
+    else if browserPaste(e) then
+      // leave Ctrl+V (Ctrl+Shift+V, Shift+Insert) to the browser: its paste event lands in onPaste
+      e.stopPropagation()
     else
       keyName(e).foreach { k =>
         e.preventDefault()
@@ -337,7 +360,7 @@ object Scratch:
           onPaste --> { e =>
             e.preventDefault()
             val text = e.clipboardData.getData("text/plain")
-            state.update(_.map(x => Keys.paste(x, text.replace("\r\n", "\n"))))
+            state.now().foreach(x => commit(Keys.paste(x.copy(now = Ui.now(), sysClip = canReadClipboard), text.replace("\r\n", "\n"))))
             scheduleAutosave()
           }
         ),

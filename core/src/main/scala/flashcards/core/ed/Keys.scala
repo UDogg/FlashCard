@@ -556,8 +556,15 @@ object Keys:
   def pressAll(ed: Ed, keys: String*): Ed = keys.foldLeft(ed)(press)
 
   /** Paste text from the system clipboard at point. */
+  /**
+   * Text from the browser's paste (Ctrl+V, Cmd+V, Shift+Insert, the context menu). Typing states insert it at the
+   * cursor; Vim's normal and visual states treat it like `p`: after the cursor, whole lines below, or in place of
+   * the selection.
+   */
   def paste(ed: Ed, s: String): Ed =
     if ed.mini.isDefined then ed.copy(mini = ed.mini.map(m => m.copy(input = m.input + s.replace("\n", " "), sel = 0)))
+    else if !ed.emacsKeys && ed.vs != VState.Insert && ed.vs != VState.Replace && !ed.buf.readOnly then
+      press(adoptClipboard(ed, s).copy(sysClip = false, pending = Nil, reg = None), "p").copy(sysClip = ed.sysClip)
     else insert(ed, s)
 
   private[ed] def printable(k: String): Option[String] =
@@ -699,6 +706,7 @@ object Keys:
         val n = ed.argN
         Some(ed.copy(await = Some(Await("Zap to char: ", (e, c) => printable(c).orElse(if c == "RET" then Some("\n") else None)
           .fold(e.msg("Not a character"))(ch => Emacs.zapToChar(e, ch.head, n))))).msg("Zap to char: "))
+      case "C-y" if ed.sysClip && ed.uarg.isEmpty => Some(ed.emit(Effect.PutClipboard("C-y", 1)))
       case "C-y" =>
         ed.uarg match
           case Some(u) if u.digits.nonEmpty || u.neg => Some(Emacs.yankKill(ed, u.value))

@@ -547,6 +547,20 @@ words can come in any order.
 - **`C-c v`** or **`SPC t e`**: Vim keys off / on *everywhere* (your choice is remembered).
 - In the browser `M-` means **Alt** (Option on a Mac) and `C-` means **Ctrl**.
 
+### Copy and paste with other apps
+
+- **Ctrl+V** (Cmd+V on a Mac, also Ctrl+Shift+V and Shift+Insert) pastes from the system clipboard in
+  every state. In Vim's normal state it pastes like `p` (after the cursor; text ending in a newline goes
+  below as whole lines), in visual state it replaces the selection, and while typing or in the
+  minibuffer it inserts at the cursor. One `u` undoes it.
+- **`p`, `P`, `gp`, `gP`, visual `p` and `C-y`** paste text you copied in another app first, and
+  otherwise the newest kill, as Doom Emacs does. The first time, the browser may ask to let the page see
+  the clipboard. If you refuse (or the browser can't), they paste the editor's own kill ring.
+- Every yank (`y`, `M-w`) and kill (`d`, `C-k`, `C-w`) also goes to the system clipboard, so you can
+  paste it into other apps. Named registers (`"ap`) never touch the clipboard; `"+p` always reads it.
+- Ctrl+V used to start a visual block, which is now on **`C-q`** (Vim's own alternative). With Emacs keys
+  it used to scroll down a screen: use **PageDown** (and `M-v` or PageUp to go back). `C-x C-v` is unchanged.
+
 ### Split windows
 
 Show two buffers side by side, or the same note twice, each with its own cursor.
@@ -714,7 +728,9 @@ Vim keys are on by default, set up so you learn the Emacs keys along the way:
 - Normal and visual state are Vim, with a Doom-style SPC leader
 - Insert state uses Emacs keys: C-a/C-e line start/end, C-k kill to end,
   C-n/C-p/C-f/C-b move, M-f/M-b words, C-y paste, C-w kill word, C-u to the line start,
-  C-r x inserts register x, C-v or C-q inserts the next key literally
+  C-r x inserts register x, C-q inserts the next key literally
+- Ctrl+V pastes from the system clipboard in every state (Cmd+V on a Mac); p, P and C-y also paste
+  text copied in another app (the browser may ask once). Visual block moved to C-q
 - C-z flips the current buffer to pure Emacs keys and back
 - C-c v (SPC t e) turns Vim keys off and on everywhere
 - M-SPC is the leader from insert state, C-c SPC the leader without Vim keys
@@ -933,7 +949,8 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `r R` | Replace one character / replace mode (DEL restores) |
 | `J gJ` | Join lines (gJ without a space) |
 | `~` | Toggle the case of the character |
-| `p P gp gP` | Paste after / before (g… leaves the cursor after the text) |
+| `p P gp gP` | Paste after / before (g… leaves the cursor after the text); text copied in another app comes first |
+| `C-v` | Paste from the system clipboard, like p (visual block: C-q) |
 | `"{reg}` | Use a register for the next delete, yank or paste: "ayy, "Ayy appends, "ap, "_d deletes for good, "+y the clipboard |
 | `u C-r U` | Undo, redo, undo every change on the line |
 | `.` | Repeat the last change |
@@ -957,7 +974,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 
 | Key | Does |
 |---|---|
-| `v V C-v` | Select characters, lines, a block (also C-q); gv reselects |
+| `v V C-q` | Select characters, lines, a block (Ctrl+V pastes instead); gv reselects |
 
 ##### Macros
 
@@ -1023,7 +1040,8 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `~ u U g?` | Toggle case, lower, upper, ROT13 |
 | `gq J gJ` | Refill, join lines |
 | `r{c}` | Replace every selected character with c |
-| `p` | Replace the selection with the newest kill |
+| `p` | Replace the selection with the newest kill (or text copied in another app) |
+| `C-v` | Replace the selection with the system clipboard |
 | `C-a` | Add 1 to the first number on each line (g- subtracts) |
 | `:` | Ex command on the selected lines ('<,'>) |
 | `gc` | Comment or uncomment the lines |
@@ -1091,7 +1109,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-M-e` | End of this heading's subtree |
 | `M-<` | Start of the buffer |
 | `M->` | End of the buffer |
-| `C-v` | Down a screen |
+| `C-v` | Paste from the system clipboard, as in other apps (a screen down: PageDown; back up: M-v) |
 | `M-v` | Up a screen |
 | `C-l` | Put the cursor line at the centre, then top, then bottom |
 | `C-x [` | Back to the previous page break (C-q C-l inserts one) |
@@ -1113,7 +1131,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-w` | Kill the region, or the previous word (browsers keep Ctrl+W: M-x kill-region) |
 | `M-w` | Copy the region, or the whole line |
 | `M-z` | Kill through the next occurrence of a character |
-| `C-y` | Paste the newest kill (C-u 2 C-y the one before) |
+| `C-y` | Paste the newest kill, or text copied in another app (C-u 2 C-y the one before) |
 | `M-y` | Right after C-y: swap it for the next older kill |
 | `C-/` | Undo (also C-_ and C-x u) |
 | `C-?` | Redo |
@@ -1947,7 +1965,7 @@ next page · `g g` / `G` top / bottom · lists: `j` `k` move, `Enter`/`o` open, 
 
 **Palette:** `↑ ↓` move · `Enter` run · `Esc` close
 
-**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` (or `F1 ?`) inside the editor shows them all.
+**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` (or `F1 ?`) inside the editor shows them all. `Ctrl+V` pastes from other apps in every state; `C-q` starts a visual block.
 
 **Coding mode (files named `x.py`, `X.java`, `x.cpp`, `x.c`):** `RET`/`TAB` smart indent · `gcc` / `M-;`
 comment · `]e` `[e` problems · `SPC c x` list problems · `gd` / `M-.` definition · `SPC c j` jump to a

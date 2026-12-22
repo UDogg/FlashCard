@@ -1,6 +1,7 @@
 package flashcards.core
 
 import flashcards.core.ed.*
+import scala.util.chaining.*
 
 /** Coding mode through real key presses: typing, indenting, commenting, problems, symbols and the repository commands. */
 class CodingSuite extends munit.FunSuite:
@@ -209,4 +210,39 @@ class CodingSuite extends munit.FunSuite:
     val prompt = keys(Coding.listed(base, List("README.md", "files/a.py"), show = false), "SPC g o")
     assertEquals(Keys.candidates(prompt), List("README.md", "files/a.py"))
     assert(prompt.effects.contains(Effect.ListRepo(false)))
+  }
+
+  test("paste: Ctrl+V text acts like p in normal state, inserts while typing, replaces a selection") {
+    val n = mk("abc", "t.txt")
+    assertEquals(Keys.paste(n, "XY").buf.text, "aXYbc", "after the cursor, like p")
+    assertEquals(Keys.paste(n, "line\n").buf.text, "abc\nline", "text ending in a newline goes below as a line")
+    assertEquals(Keys.paste(keys(n, "A"), "!").buf.text, "abc!", "insert state inserts at the cursor")
+    assertEquals(Keys.paste(keys(n, "v l"), "Z").buf.text, "Zc", "visual replaces the selection")
+    assertEquals(Keys.paste(mk("abc", "t.txt", evil = false), "Z").buf.text, "Zabc", "Emacs keys insert at point")
+    assertEquals(keys(Keys.paste(n, "XY"), "u").buf.text, "abc", "one undo step")
+  }
+
+  test("p, P, visual p and C-y read the system clipboard first when the host can") {
+    val n = mk("abc", "t.txt").copy(sysClip = true)
+    val asked = keys(n, "p")
+    assertEquals(asked.effects.collect { case c: Effect.PutClipboard => c }, Vector(Effect.PutClipboard("p", 1)))
+    assertEquals(asked.buf.text, "abc", "nothing yet: the host reads the clipboard first")
+    // copied in another app
+    assertEquals(Ed.putNow(Ed.adoptClipboard(asked, "XY"), "p", 1).buf.text, "aXYbc")
+    assertEquals(Ed.putNow(Ed.adoptClipboard(keys(n, "3 P").copy(effects = Vector.empty), "x"), "P", 3).buf.text, "xxxabc")
+    // the clipboard holds the editor's own yank: the kill (here linewise) is pasted as it is
+    val yanked = keys(n.copy(sysClip = false), "y y").copy(sysClip = true, effects = Vector.empty)
+    assertEquals(Ed.putNow(Ed.adoptClipboard(keys(yanked, "p"), "abc"), "p", 1).buf.text, "abc\nabc")
+    // refused or empty clipboard: the kill ring
+    assertEquals(Ed.putNow(keys(yanked, "p"), "p", 1).buf.text, "abc\nabc")
+    // visual p
+    val v = keys(n, "v l p")
+    assertEquals(v.effects.collect { case c: Effect.PutClipboard => c.key }, Vector("vp"))
+    assertEquals(Ed.putNow(Ed.adoptClipboard(v, "Q"), "vp", 1).buf.text, "Qc")
+    // Emacs C-y
+    val em = keys(mk("abc", "t.txt", evil = false).copy(sysClip = true), "C-y")
+    assertEquals(em.effects.collect { case c: Effect.PutClipboard => c.key }, Vector("C-y"))
+    assertEquals(Ed.putNow(Ed.adoptClipboard(em, "hi"), "C-y", 1).buf.text, "hiabc")
+    // a named register never waits for the clipboard
+    assertEquals(keys(n.copy(sysClip = false), "\" a y y").copy(sysClip = true).pipe(e => keys(e, "\" a p")).effects.collect { case c: Effect.PutClipboard => c }, Vector.empty)
   }
