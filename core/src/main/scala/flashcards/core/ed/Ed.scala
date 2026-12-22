@@ -40,7 +40,9 @@ final case class Buf(
   def modified: Boolean    = !readOnly && text != saved
   def lines: Vector[String] = Text.lines(text)
   def line: Int             = Text.lineIndex(text, point)
-  def isOrg: Boolean        = true
+  /** Org, plain text or a programming language, from the buffer's name. */
+  def lang: Lang            = Lang.of(name)
+  def isOrg: Boolean        = lang.isOrg
 
 enum VState:
   case Normal, Insert, Visual, VisualLine, VisualBlock, Replace
@@ -60,8 +62,13 @@ enum MiniKind:
 final case class Mini(kind: MiniKind, prompt: String, input: String = "", sel: Int = 0, target: Int = 0, hist: Int = -1,
                       ok: String = "", data: List[String] = Nil)
 
-/** What the editor knows about the vault: notes to open and decks whose outline can be edited. */
-final case class Catalog(notes: List[Note] = Nil, decks: List[(String, String)] = Nil, outline: String => String = _ => "")
+/**
+ * What the editor knows about the vault: notes to open and decks whose outline can be edited.
+ * `repo` names the GitHub repository files are pushed to ("owner/repo@branch"), when sync is set
+ * up; `repoFiles` is its last file listing.
+ */
+final case class Catalog(notes: List[Note] = Nil, decks: List[(String, String)] = Nil, outline: String => String = _ => "",
+                         repo: Option[String] = None, repoFiles: List[String] = Nil)
 
 /** Side effects for the host page to carry out after a key press. */
 enum Effect:
@@ -75,6 +82,19 @@ enum Effect:
   case Scroll(win: Int, to: ScrollTo)
   /** Put the system clipboard, which can only be read asynchronously (`"+p`). */
   case PasteClipboard(after: Boolean, count: Int)
+  /**
+   * `p` / `P` / `gp` / `gP` (key "p", "P", "gp", "gP"), visual `p` / `P` ("vp", "vP") or `C-y` ("C-y") with the system clipboard in reach: read it,
+   * pass it to [[Ed.adoptClipboard]], then run the put with [[Ed.putNow]].
+   */
+  case PutClipboard(key: String, count: Int)
+  /** Commit note `id`'s text to the repository at `path` as plain text; `sha` is the copy it replaces. */
+  case PushFile(id: String, path: String, text: String, sha: String, force: Boolean)
+  /** Read a plain-text file from the repository; the host answers with [[Coding.fetched]]. */
+  case FetchFile(path: String, force: Boolean)
+  /** List the repository's files; the host answers with [[Coding.listed]]. */
+  case ListRepo(show: Boolean)
+  /** Remember where a note lives in the repository. */
+  case NoteRepo(id: String, path: String, sha: String)
 
 enum ScrollTo:
   /** Positive scrolls the text up (C-e), negative down (C-y). */
@@ -164,6 +184,8 @@ final case class Ed(
     qr: Option[QR] = None,
     await: Option[Await] = None,
     describing: Option[List[String]] = None,
+    /** The host can read the system clipboard: `p`, `P` and `C-y` then paste what was copied in other apps. */
+    sysClip: Boolean = false,
     abbrevs: Map[String, String] = Map.empty,
     abbrevMode: Boolean = false,
     dabbrev: Option[(Int, Int, String, List[String])] = None,
@@ -287,7 +309,10 @@ object Ed:
     // keep an open abbrev_defs buffer in step
     e.copy(bufs = e.bufs.map(b => if b.source == Source.NoteSrc(id) && !b.modified then b.copy(text = body, saved = body, point = math.min(b.point, body.length)) else b))
 
-  def noteName(n: Note): String = if n.id == ScratchId then "*scratch*" else s"${n.title}.org"
+  def noteName(n: Note): String = if n.id == ScratchId then "*scratch*" else fileName(n.title)
+
+  /** A note's buffer name: file names (`hello.py`) as they are, other titles with `.org`. */
+  def fileName(title: String): String = if Lang.isFileName(title) || title.endsWith(".org") then title else s"$title.org"
   def outlineName(deck: String): String = s"*outline: $deck*"
 
   // ---- buffers ------------------------------------------------------------------------------------
@@ -345,11 +370,13 @@ object Ed:
   def newNote(ed: Ed, title0: String): Ed =
     val title = if title0.trim.isEmpty then s"note-${ed.bufs.length}" else title0.trim
     val id    = Ids.next()
-    val body  = s"#+TITLE: $title\n\n* "
-    val b     = Buf(s"$title.org", Source.NoteSrc(id), body, point = body.length, saved = "")
+    val file  = Lang.isFileName(title)
+    val (body, at) = if file then Code.template(title) else { val t = s"#+TITLE: $title\n\n* "; (t, t.length) }
+    val b     = Buf(fileName(title), Source.NoteSrc(id), body, point = at, saved = "")
     val ed2   = addBuffer(ed, b)
     val ed3   = ed2.copy(catalog = ed2.catalog.copy(notes = ed2.catalog.notes :+ Note(id, title, "", ed.now, ed.now)))
-    (if ed3.emacsKeys then ed3 else ed3.copy(vs = VState.Insert)).msg(s"New note: $title (saved when you write it)")
+    val what  = if file then s"New ${b.lang.label.toLowerCase} file" else "New note"
+    (if ed3.emacsKeys then ed3 else ed3.copy(vs = VState.Insert)).msg(s"$what: ${b.name} (saved, encrypted, when you write it)")
 
   def help(ed: Ed): Ed =
     findBuffer(ed, "*help*") match
@@ -385,9 +412,13 @@ object Ed:
         val id = src match
           case Source.NoteSrc(i) => i
           case _                 => ScratchId
-        val title = titleOf(b.text).filter(_ => src != Source.Scratch).getOrElse(if src == Source.Scratch then "*scratch*" else b.name.stripSuffix(".org"))
-        val name = if src == Source.Scratch then "*scratch*" else s"$title.org"
-        val note = Note(id, title, b.text, ed.catalog.notes.find(_.id == id).map(_.createdAt).getOrElse(ed.now), ed.now)
+        val file = src != Source.Scratch && Lang.isFileName(b.name)
+        val title =
+          if file then b.name
+          else titleOf(b.text).filter(_ => src != Source.Scratch).getOrElse(if src == Source.Scratch then "*scratch*" else b.name.stripSuffix(".org"))
+        val name = if src == Source.Scratch then "*scratch*" else fileName(title)
+        val old  = ed.catalog.notes.find(_.id == id)
+        val note = Note(id, title, b.text, old.map(_.createdAt).getOrElse(ed.now), ed.now, old.fold("")(_.repoPath), old.fold("")(_.repoSha))
         val cat  = ed.catalog.copy(notes = ed.catalog.notes.filterNot(_.id == id) :+ note)
         ed.copy(catalog = cat).withBuf(_.copy(saved = b.text, name = name)).emit(Effect.SaveNote(id, title, b.text))
           .pipe(e => if quiet then e else e.msg(s"Wrote $name (encrypted)"))
@@ -411,6 +442,9 @@ object Ed:
 
   def renameNote(ed: Ed, title: String): Ed =
     ed.buf.source match
+      case Source.NoteSrc(_) if title.trim.nonEmpty && (Lang.isFileName(title.trim) || Lang.isFileName(ed.buf.name)) =>
+        val t = title.trim
+        save(ed.withBuf(b => b.copy(name = fileName(t), saved = "")), quiet = true).msg(s"Renamed to ${fileName(t)}")
       case Source.NoteSrc(_) if title.trim.nonEmpty =>
         val t = title.trim
         val text = titleOf(ed.buf.text) match
@@ -518,6 +552,26 @@ object Ed:
             else regs += '-' -> k0
         val e = ed.copy(ring = ring, regs = regs)
         if r.forall(c => c == '"' || c == '+' || c == '*') then e.emit(Effect.Clipboard(ring.head.text)) else e
+
+  /**
+   * Text copied in another app becomes the newest kill, so `p` and `C-y` paste it. Text the editor itself put on the
+   * clipboard (every yank and kill does) is already the newest kill and is left alone. Copied text that ends in a
+   * newline pastes as whole lines, as in Vim.
+   */
+  def adoptClipboard(ed: Ed, clip: String): Ed =
+    val t = clip.replace("\r\n", "\n")
+    val k = ed.kill
+    if t.isEmpty || t == k.text || t.stripSuffix("\n") == k.text.stripSuffix("\n") then ed
+    else ed.copy(ring = (Kill(t, linewise = t.endsWith("\n")) +: ed.ring).take(60))
+
+  /** Run a put that waited for the clipboard ([[Effect.PutClipboard]]) without asking for it again. */
+  def putNow(ed: Ed, key: String, count: Int): Ed =
+    val e0 = ed.copy(sysClip = false, reg = None)
+    val e1 = key match
+      case "C-y" => Emacs.yankKill(e0, 1)
+      case k if k.startsWith("v") => Keys.press(e0, k.drop(1))
+      case k     => Vim.putFromKill(e0, k, count)
+    e1.copy(sysClip = ed.sysClip)
 
   /** Contents of a Vim register (`None` for empty ones and for the clipboard, which is read asynchronously). */
   def getReg(ed: Ed, c: Char): Option[Kill] = c match

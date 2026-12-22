@@ -117,6 +117,15 @@ object Ex:
         Emacs.runShell(ed1, arg.drop(1).trim, "region-show", lineStartOf(x), lineEndOf(y))
       case ("w" | "write", _) => save(ed1)
       case ("wa" | "wall", _) => saveAll(ed1).msg("Saved all notes")
+      // ---- coding mode and the repository ----
+      case ("Gw" | "Gwrite" | "Gpush", _) => Coding.push(ed1, arg, bang)
+      case ("Gr" | "Gread", _) => if arg.isEmpty then Coding.pull(ed1, bang) else Coding.read(ed1, arg, bang)
+      case ("Gls" | "Glist", _) => Coding.list(ed1)
+      case ("mak" | "make" | "cope" | "copen" | "cl" | "clist", _) => Coding.listProblems(ed1)
+      case ("cn" | "cnext" | "cne", _) => Coding.nextProblem(ed1, 1)
+      case ("cp" | "cprevious" | "cN" | "cNext", _) => Coding.nextProblem(ed1, -1)
+      case ("Format" | "Fmt", _) => Coding.format(ed1)
+      case ("Symbols" | "imenu", _) => Coding.symbolPrompt(ed1)
       case ("q" | "quit" | "clo" | "close", _) if word.startsWith("c") =>
         if Windows.count(ed1) > 1 then Windows.delete(ed1) else ed1.msg("E444: Cannot close last window")
       case ("q" | "quit", _) => Keys.quit(ed1, save = !bang)
@@ -135,7 +144,7 @@ object Ex:
         if bang then Emacs.revertBuffer(ed1)
         else if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "Find note: ")
         else openByName(ed1, noteArg(arg))
-      case ("ene" | "enew" | "new" | "vne" | "vnew", _) => if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "New note: ") else openByName(ed1, arg.stripSuffix(".org") + ".org")
+      case ("ene" | "enew" | "new" | "vne" | "vnew", _) => if arg.isEmpty then Keys.openMini(ed1, MiniKind.FindNote, "New note: ") else openByName(ed1, fileName(arg.stripSuffix(".org")))
       case ("b" | "buffer", _) =>
         if arg.isEmpty then Keys.openMini(ed1, MiniKind.SwitchBuffer, "Switch to buffer: ")
         else arg.toIntOption match
@@ -219,11 +228,12 @@ object Ex:
         val (x, y) = arg.toIntOption.fold((a, b))(k => (b, math.min(lastLine, b + k - 1)))
         val nl = (x to y).foldLeft(ls) { (acc, i) =>
           val l = acc(i)
+          val sw = if ed1.buf.isOrg then 2 else ed1.buf.lang.unit
           val nl1 = (1 to times).foldLeft(l) { (s, _) =>
-            if Org.level(s) > 0 then (if w.head == '>' then "*" + s else if Org.level(s) > 1 then s.drop(1) else s)
+            if ed1.buf.isOrg && Org.level(s) > 0 then (if w.head == '>' then "*" + s else if Org.level(s) > 1 then s.drop(1) else s)
             else if s.isEmpty then s
-            else if w.head == '>' then "  " + s
-            else s.drop(math.min(2, s.takeWhile(_ == ' ').length))
+            else if w.head == '>' then " " * sw + s
+            else s.drop(math.min(sw, s.takeWhile(_ == ' ').length))
           }
           acc.updated(i, nl1)
         }
@@ -280,7 +290,7 @@ object Ex:
           case None => Emacs.runShell(ed1, c, "show", 0, 0)
       case _ => ed1.msg(s"E492: Not an editor command: $input")
 
-  private def noteArg(arg: String): String = if arg.endsWith(".org") || arg.startsWith("*") then arg else arg + ".org"
+  private def noteArg(arg: String): String = if arg.startsWith("*") then arg else fileName(arg)
 
   private def destination(ed: Ed, arg: String): Int =
     val s = arg.trim

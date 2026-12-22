@@ -261,7 +261,7 @@ object Emacs:
   def indentRegion(ed: Ed): Ed =
     val (a, z) = regionLines(ed)
     val ls = b(ed).lines
-    val nl = Fmt.reindent(ls, a, z)
+    val nl = if b(ed).lang.isCode then Code.reindent(ls, a, z, b(ed).lang) else Fmt.reindent(ls, a, z)
     val text = nl.mkString("\n")
     edit(ed, _ => (text, Text.firstNonBlank(text, Text.lineOffset(text, b(ed).line)))).withBuf(_.copy(mark = None))
 
@@ -719,7 +719,7 @@ object Emacs:
 
   // ---- lists in buffers ---------------------------------------------------------------------------
 
-  private def menuBuf(name: String, kind: String, header: String, rows: List[String]): Buf =
+  private[ed] def menuBuf(name: String, kind: String, header: String, rows: List[String]): Buf =
     val text = (header :: rows).mkString("\n")
     Buf(name, Source.Menu(kind), text, point = text.indexOf('\n', text.indexOf('\n') + 1) + 1, saved = text, readOnly = true)
 
@@ -737,7 +737,7 @@ object Emacs:
     val bf = menuBuf("*Notes*", "notes", "#+TITLE: Notes\n# RET opens the note on this line, q closes. Notes are stored in your encrypted vault.", rows)
     if other then Windows.inOther(ed, select = true)(e => openMenu(e, bf)) else openMenu(ed, bf)
 
-  private def openMenu(ed: Ed, bf: Buf): Ed =
+  private[ed] def openMenu(ed: Ed, bf: Buf): Ed =
     findBuffer(ed, bf.name) match
       case Some(i) => switchTo(ed, i).withBuf(_.copy(text = bf.text, saved = bf.text, point = math.min(bf.point, bf.text.length)))
       case None    => addBuffer(ed, bf)
@@ -751,7 +751,11 @@ object Emacs:
           case "buffers" => line.drop(5).trim
           case "notes"   => line.drop(14).trim
           case _         => line.trim
-        Some(if name.isEmpty || line.startsWith("#") then ed.msg("No buffer on this line") else openByName(ed, name))
+        Some(
+          if name.isEmpty || line.startsWith("#") then ed.msg("Nothing to open on this line")
+          else if kind == "problems" then Coding.openProblem(ed, name)
+          else if kind == "repo" then Coding.read(ed, name, force = false)
+          else openByName(ed, name))
       case _ => None
 
   /** `q` in a read-only list or help buffer: close it and its window. */
@@ -789,6 +793,9 @@ object Emacs:
 
   /** M-. and C-]: follow the link at point, or jump to a heading that mentions the word. */
   def findDefinition(ed: Ed): Ed =
+    if b(ed).lang.isCode then Coding.gotoDefinition(ed) else orgDefinition(ed)
+
+  private def orgDefinition(ed: Ed): Ed =
     val bf = b(ed)
     val start = (bf.name, bf.point)
     val line = Text.lineText(bf.text, bf.point)

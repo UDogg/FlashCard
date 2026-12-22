@@ -60,6 +60,21 @@ object Keys:
     "dired"                             -> Cmd("List your notes, newest first (instead of a directory)", Emacs.dired(_, false)),
     "dired-other-window"                -> Cmd("List your notes in another window", Emacs.dired(_, true)),
     "my/toggle-evil"                    -> Cmd("Vim keys off / on everywhere", toggleEvil),
+    // coding mode
+    "comment-dwim"                      -> Cmd("Comment or uncomment the region's lines, or this line", Coding.commentDwim),
+    "comment-line"                      -> Cmd("Comment or uncomment this line (or the next N), then go down", Coding.commentLine),
+    "+format/buffer"                    -> Cmd("Code: reindent the whole file and drop trailing spaces", Coding.format),
+    "delete-trailing-whitespace"        -> Cmd("Remove the spaces at the ends of lines", Coding.deleteTrailingWhitespace),
+    "flycheck-list-errors"              -> Cmd("Code: list problems (brackets, strings, comments, Python indentation)", Coding.listProblems),
+    "next-error"                        -> Cmd("Code: next problem", Coding.nextProblem(_, 1)),
+    "previous-error"                    -> Cmd("Code: previous problem", Coding.nextProblem(_, -1)),
+    "imenu"                             -> Cmd("Jump to a definition (or Markdown heading) in this file, by name", Coding.symbolPrompt),
+    "+lookup/definition"                -> Cmd("Code: jump to the definition of the name under the cursor", Coding.gotoDefinition),
+    // the GitHub repository
+    "my/repo-push"                      -> Cmd("Commit this file to the GitHub repository as plain text (asks the first time)", Coding.push(_, "", false)),
+    "my/repo-read"                      -> Cmd("Open a file from the GitHub repository", Coding.read(_, "", false)),
+    "my/repo-pull"                      -> Cmd("Replace this file with its copy in the repository (C-u: even with unsaved changes)", e => Coding.pull(e, e.uarg.isDefined)),
+    "my/repo-list"                      -> Cmd("List the files in the GitHub repository; RET opens one", Coding.list),
     "evil-emacs-state"                  -> Cmd("Emacs keys in this buffer / back to Vim", toggleEmacsState),
     "suspend-frame"                     -> Cmd("Hide the editor (with Vim keys on, C-z toggles Emacs keys instead)", e => saveAll(e).emit(Effect.Close)),
     "org-cycle"                         -> Cmd("Fold / unfold the heading", orgCycle(_, false)),
@@ -296,6 +311,16 @@ object Keys:
     List("h")           -> "help",
     List("q")           -> "save-buffers-kill-terminal",
     List("H", "h")      -> "help",
+    List("c", "f")      -> "+format/buffer",
+    List("c", "x")      -> "flycheck-list-errors",
+    List("c", "j")      -> "imenu",
+    List("c", "d")      -> "+lookup/definition",
+    List("c", "w")      -> "delete-trailing-whitespace",
+    List("s", "i")      -> "imenu",
+    List("g", "w")      -> "my/repo-push",
+    List("g", "o")      -> "my/repo-read",
+    List("g", "r")      -> "my/repo-pull",
+    List("g", "l")      -> "my/repo-list",
     List("H", "k")      -> "describe-key",
     List("H", "f")      -> "describe-function",
     List("H", "b")      -> "describe-bindings",
@@ -438,6 +463,19 @@ object Keys:
       List("C-x", "C-e")     -> "eval-last-sexp",
       List("C-x", "ESC", "ESC") -> "repeat-complex-command",
       List("M-g", "g")       -> "goto-line",
+      List("M-g", "n")       -> "next-error",
+      List("M-g", "M-n")     -> "next-error",
+      List("M-g", "p")       -> "previous-error",
+      List("M-g", "M-p")     -> "previous-error",
+      List("M-g", "i")       -> "imenu",
+      List("C-c", "!", "l")  -> "flycheck-list-errors",
+      List("C-c", "!", "n")  -> "next-error",
+      List("C-c", "!", "p")  -> "previous-error",
+      List("C-x", "C-;")     -> "comment-line",
+      List("C-x", "v", "v")  -> "my/repo-push",
+      List("C-x", "v", "d")  -> "my/repo-list",
+      List("C-x", "v", "f")  -> "my/repo-read",
+      List("C-x", "v", "u")  -> "my/repo-pull",
       List("M-g", "M-g")     -> "goto-line",
       List("<f3>")           -> "kmacro-start-macro-or-insert-counter",
       List("<f4>")           -> "kmacro-end-or-call-macro",
@@ -518,8 +556,15 @@ object Keys:
   def pressAll(ed: Ed, keys: String*): Ed = keys.foldLeft(ed)(press)
 
   /** Paste text from the system clipboard at point. */
+  /**
+   * Text from the browser's paste (Ctrl+V, Cmd+V, Shift+Insert, the context menu). Typing states insert it at the
+   * cursor; Vim's normal and visual states treat it like `p`: after the cursor, whole lines below, or in place of
+   * the selection.
+   */
   def paste(ed: Ed, s: String): Ed =
     if ed.mini.isDefined then ed.copy(mini = ed.mini.map(m => m.copy(input = m.input + s.replace("\n", " "), sel = 0)))
+    else if !ed.emacsKeys && ed.vs != VState.Insert && ed.vs != VState.Replace && !ed.buf.readOnly then
+      press(adoptClipboard(ed, s).copy(sysClip = false, pending = Nil, reg = None), "p").copy(sysClip = ed.sysClip)
     else insert(ed, s)
 
   private[ed] def printable(k: String): Option[String] =
@@ -609,6 +654,8 @@ object Keys:
       case "M-{"             => mv(Text.paragraphBackward(t, p))
       case "C-M-f"           => Some(Emacs.forwardSexp(ed))
       case "C-M-b"           => Some(Emacs.backwardSexp(ed))
+      case "C-M-a" if !ed.buf.isOrg => Some(Coding.beginningOfDefun(ed))
+      case "C-M-e" if !ed.buf.isOrg => Some(Coding.endOfDefun(ed))
       case "C-M-a"           => Some(Emacs.beginningOfDefun(ed))
       case "C-M-e"           => Some(Emacs.endOfDefun(ed))
       case "C-v" | "<next>" if !insertState || k == "<next>" =>
@@ -620,7 +667,9 @@ object Keys:
       case "DEL" | "C-h" =>
         region.filter(_ => !insertState) match
           case Some((x, y)) => Some(deactivate(replace(ed, x, y, "", x)))
-          case None => Some(if p > 0 then replace(ed, p - 1, p, "", p - 1, snapshot = !insertState && ed.prevCmd != "DEL") else ed)
+          case None =>
+            val snap = !insertState && ed.prevCmd != "DEL"
+            Coding.backspace(ed, snap).orElse(Some(if p > 0 then replace(ed, p - 1, p, "", p - 1, snapshot = snap) else ed))
       case "M-d" | "C-<delete>" =>
         val q = Text.forwardWord(t, p)
         Some(setKill(replace(ed, p, q, "", p), t.substring(p, q), false, append = ed.prevCmd == "M-d"))
@@ -657,6 +706,7 @@ object Keys:
         val n = ed.argN
         Some(ed.copy(await = Some(Await("Zap to char: ", (e, c) => printable(c).orElse(if c == "RET" then Some("\n") else None)
           .fold(e.msg("Not a character"))(ch => Emacs.zapToChar(e, ch.head, n))))).msg("Zap to char: "))
+      case "C-y" if ed.sysClip && ed.uarg.isEmpty => Some(ed.emit(Effect.PutClipboard("C-y", 1)))
       case "C-y" =>
         ed.uarg match
           case Some(u) if u.digits.nonEmpty || u.neg => Some(Emacs.yankKill(ed, u.value))
@@ -667,6 +717,7 @@ object Keys:
       case "M-@"           => Some(Emacs.markWord(ed))
       case "M-h"           => Some(Emacs.markParagraph(ed))
       case "C-M-@" | "C-M-SPC" => Some(Emacs.markSexp(ed))
+      case "C-M-h" if !b.isOrg => Some(Coding.markDefun(ed))
       case "C-M-h"         => Some(Emacs.markDefun(ed))
       case "C-g"           => Some(deactivate(ed).copy(uarg = None).msg("Quit"))
       case "ESC" if insertState => Some(ed)
@@ -721,8 +772,20 @@ object Keys:
       case "C-M-S-v" => Some(run(ed, "scroll-other-window-down"))
       case "RET" | "C-m" if b.source == Source.ShellBuf => Emacs.shellReturn(ed).orElse(Some(insert(ed, "\n")))
       case "RET" | "C-m" if b.source.isInstanceOf[Source.Menu] => Emacs.menuOpen(ed)
+      case "RET" | "C-j" | "C-m" if !b.isOrg =>
+        Some(deactivate(Coding.newline(Emacs.autoExpand(ed, "\n"), snapshot = !insertState)))
       case "RET" | "C-j" | "C-m" =>
         Some(deactivate(insert(Emacs.autoExpand(ed, "\n"), "\n", snapshot = !insertState)))
+      case "TAB" if !b.isOrg => Some(Coding.tab(ed))
+      case "<backtab>" if !b.isOrg => Some(Coding.dedent(ed))
+      case "M-;"           => Some(Coding.commentDwim(ed))
+      case "M-RET" | "C-RET" | "M-<left>" | "M-<right>" | "M-S-<left>" | "M-S-<right>" | "S-<right>" | "S-<left>" | "S-<up>" | "S-<down>" if !b.isOrg =>
+        if k == "M-RET" || k == "C-RET" then Some(Coding.newline(ed, snapshot = true))
+        else if k == "M-<left>" || k == "M-S-<left>" then Some(Coding.dedent(ed))
+        else if k == "M-<right>" || k == "M-S-<right>" then
+          Some(Coding.tab(ed.withBuf(x => x.copy(point = Text.firstNonBlank(x.text, Text.lineStart(x.text, x.point))))))
+        else Some(ed)
+      case "M-<up>" | "M-<down>" if !b.isOrg => Some(moveLine(ed, if k == "M-<up>" then -1 else 1))
       case "TAB"           => Some(orgCycle(ed, insertTab = true))
       case "<backtab>"     => Some(orgGlobalCycle(ed))
       case "M-RET"         => Some(orgNewEntry(ed, false))
@@ -745,7 +808,8 @@ object Keys:
         printable(k).map { c =>
           // consecutive letters are one undo step; a space or a pause in typing starts the next
           val group = insertState || (ed.prevCmd.length == 1 && c != " ")
-          insert(deactivate(Emacs.autoExpand(ed, c)), c, snapshot = !group)
+          if b.lang.isCode then Coding.selfInsert(deactivate(Emacs.autoExpand(ed, c)), c, snapshot = !group)
+          else insert(deactivate(Emacs.autoExpand(ed, c)), c, snapshot = !group)
         }
 
   // ---- Emacs state ----------------------------------------------------------------------------------
@@ -846,6 +910,8 @@ object Keys:
         case MiniKind.MX           => commands.keys.toList.sorted ++ ed.named.keys.toList.sorted
         case MiniKind.Prompt("describe-function" | "where-is") => commands.keys.toList.sorted
         case MiniKind.Prompt("insert-note") => ed.catalog.notes.map(noteName)
+        case MiniKind.Prompt("goto-symbol") => m.data
+        case MiniKind.Prompt("repo-read") => ed.catalog.repoFiles
         case MiniKind.Prompt("insert-kmacro") => "last-kbd-macro" :: ed.named.keys.toList.sorted
         case MiniKind.Prompt("kill-ring") => ed.ring.toList.zipWithIndex.map((k, i) => s"${i + 1}: ${k.text.replace("\n", "^J").take(70)}")
         case _                     => Nil
@@ -961,7 +1027,7 @@ object Keys:
       case MiniKind.SwitchBuffer => openTarget(e, m.target, chosen.filter(_ => m.input.isEmpty || cands.nonEmpty).getOrElse(m.input))
       case MiniKind.FindNote =>
         if m.prompt.startsWith("New") || cands.isEmpty then
-          if m.input.trim.isEmpty then e.msg("No name given") else openTarget(e, m.target, if cands.contains(m.input) then m.input else m.input.trim.stripSuffix(".org") + ".org")
+          if m.input.trim.isEmpty then e.msg("No name given") else openTarget(e, m.target, if cands.contains(m.input) then m.input else fileName(m.input.trim.stripSuffix(".org")))
         else openTarget(e, m.target, chosen.getOrElse(m.input))
       case MiniKind.RenameNote => renameNote(e, m.input)
       case MiniKind.MX =>
@@ -1030,6 +1096,10 @@ object Keys:
           val ks = Bindings.keysFor(name)
           e.msg(if ks.isEmpty then s"$name is not on any key (M-x $name)" else s"$name is on ${ks.mkString(", ")}")
       case "insert-note" => Emacs.insertNote(e, chosen.getOrElse(in))
+      case "goto-symbol" => chosen.fold(e.msg(s"No symbol matches $in"))(Coding.gotoSymbol(e, _))
+      case "repo-read"   =>
+        val path = chosen.filter(_ => !e.catalog.repoFiles.contains(in.trim)).getOrElse(in.trim)
+        if path.isEmpty then e.msg("No path given") else Coding.read(e, path, data.headOption.contains("!"))
       case "kmacro-name" =>
         val n = in.trim
         if n.isEmpty || n.exists(_.isWhitespace) then e.msg("A macro name is one word")

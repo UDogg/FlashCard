@@ -75,9 +75,11 @@ object Vim:
       case x => b.marks.get(x)
     q.map(x => math.max(0, math.min(x, b.text.length)))
 
+  /** Org headings, or in code the lines that start a definition: what `[[`, `]]` and `]]` jump between. */
   private def headings(ed: Ed): Vector[Int] =
     val ls = ed.buf.lines
-    ls.indices.filter(i => Org.level(ls(i)) > 0).toVector
+    if !ed.buf.isOrg then Coding.defLines(ed.buf)
+    else ls.indices.filter(i => Org.level(ls(i)) > 0).toVector
 
   /** Where a motion lands, and how an operator treats the range. */
   private def motion(ed: Ed, ks0: List[String], count: Option[Int], op: Boolean): Option[(Int, MK)] =
@@ -319,17 +321,22 @@ object Vim:
       case ">" | "<" =>
         val (first, last) = lineSpan(t, a, b)
         val ls = Text.lines(t)
-        val anyHeading = (first to last).exists(i => Org.level(ls(i)) > 0)
+        val org = ed.buf.isOrg
+        val sw = if org then 2 else ed.buf.lang.unit
+        val anyHeading = org && (first to last).exists(i => Org.level(ls(i)) > 0)
         mapLines(ed, first, last, first)(_.map { l =>
           if anyHeading then
             if Org.level(l) > 0 then (if op == ">" then "*" + l else if Org.level(l) > 1 then l.drop(1) else l) else l
           else if l.isEmpty then l
-          else if op == ">" then "  " + l
-          else l.drop(math.min(2, l.takeWhile(_ == ' ').length))
+          else if op == ">" then " " * sw + l
+          else l.drop(math.min(sw, l.takeWhile(_ == ' ').length))
         })
+      case "gc" =>
+        val (first, last) = lineSpan(t, a, b)
+        Coding.toggleComment(ed, first, last)
       case "=" =>
         val (first, last) = lineSpan(t, a, b)
-        val nl = Fmt.reindent(Text.lines(t), first, last)
+        val nl = if ed.buf.lang.isCode then Code.reindent(Text.lines(t), first, last, ed.buf.lang) else Fmt.reindent(Text.lines(t), first, last)
         val nt = nl.mkString("\n")
         edit(ed, _ => (nt, Text.firstNonBlank(nt, Text.lineOffset(nt, first)))).msg(s"${last - first + 1} lines indented")
       case "q" | "w" =>
@@ -354,7 +361,7 @@ object Vim:
 
   /** Commands that change text, for `.` */
   private val changeStarts = Set("d", "c", "x", "X", "s", "S", "D", "C", "p", "P", "r", "R", "J", "~", ">", "<", "=", "!", "o", "O", "i", "a", "I", "A",
-    "g~", "gu", "gU", "g?", "gq", "gw", "gJ", "gp", "gP", "gi", "gI", "g=", "g-", "g+", "C-a", "&", "M-h", "M-l", "M-H", "M-L", "M-k", "M-j", "M-RET", "RET")
+    "g~", "gu", "gU", "g?", "gq", "gw", "gc", "gJ", "gp", "gP", "gi", "gI", "g=", "g-", "g+", "C-a", "&", "M-h", "M-l", "M-H", "M-L", "M-k", "M-j", "M-RET", "RET")
 
   private val jumpMotions = Set("G", "%", "(", ")", "{", "}", "n", "N", "*", "#", "H", "M", "L", "`", "'")
 
@@ -393,7 +400,13 @@ object Vim:
   private def openLine(ed: Ed, below: Boolean, n: Int = 1): Ed =
     val t = ed.buf.text
     val p = ed.buf.point
-    val ind = t.substring(Text.lineStart(t, p), Text.firstNonBlank(t, p))
+    val ind =
+      if ed.buf.lang.isCode then
+        // the indentation an empty line would get there
+        val l = ed.buf.line + (if below then 1 else 0)
+        val ls = ed.buf.lines
+        " " * Code.indentFor(ls.patch(l, Vector(""), 0), l, ed.buf.lang)
+      else t.substring(Text.lineStart(t, p), Text.firstNonBlank(t, p))
     val e0 = snapshot(ed)
     if below then
       val e = Text.lineEnd(t, p)
@@ -407,7 +420,12 @@ object Vim:
     ed.reg match
       case Some('+' | '*') => ed.emit(Effect.PasteClipboard(after, n))
       case Some(r) => getReg(ed, r).fold(ed.msg(s"E353: Nothing in register $r"))(putKill(ed, _, after, n, gp))
+      case None if ed.sysClip => ed.emit(Effect.PutClipboard((if gp then "g" else "") + (if after then "p" else "P"), n))
       case None => putKill(ed, ed.kill, after, n, gp)
+
+  /** The rest of a `p`/`P`/`gp`/`gP` that waited for the system clipboard. */
+  private[ed] def putFromKill(ed: Ed, key: String, n: Int): Ed =
+    putKill(ed, ed.kill, after = key.endsWith("p"), n = math.max(1, n), gp = key.startsWith("g"))
 
   private def putKill(ed: Ed, k: Kill, after: Boolean, n: Int, gp: Boolean): Ed =
     if k.text.isEmpty then ed.msg("Nothing to paste")
@@ -618,6 +636,7 @@ object Vim:
     val p = b.point
     val opKey: Option[(String, Int)] = rest match
       case ("d" | "c" | "y" | ">" | "<" | "=" | "!") :: _          => Some((rest.head, 1))
+      case "g" :: "c" :: _                                          => Some(("gc", 2))
       case "g" :: ("~" | "u" | "U" | "?" | "q" | "w") :: _          => Some((rest(1), 2))
       case _                                                        => None
     opKey match
@@ -626,6 +645,7 @@ object Vim:
         val (c2, mk) = splitCount(after)
         val total = mult(count, c2)
         val lineKey = if len == 2 then List(rest(1)) else List(op)
+        // gc is an operator too: gcc this line, gcap a paragraph, 3gcj four lines
         if mk.isEmpty then None
         else if mk == lineKey || (len == 2 && mk == List("g", rest(1))) then
           val (a, z) = linesRange(t, p, total.getOrElse(1))
@@ -726,11 +746,6 @@ object Vim:
           case List("g", "=" | "+") => ok(increment(ed, n))
           case List("g", "-") => ok(increment(ed, -n))
           case List("g", "&") => ok(repeatSub(ed, all = true))
-          case List("g", "c") => None
-          case List("g", "c", "c") =>
-            val s = Text.lineStart(t, p)
-            ok(if t.startsWith("# ", s) then replace(ed, s, s + 2, "", s) else replace(ed, s, s, "# ", s))
-          case List("g", "c", _) => Some(Left(s"${rest.mkString(" ")} is undefined"))
           // single keys
           case List("i") => ok(enterInsert(ed, p))
           case List("a") => ok(enterInsert(ed, if p < Text.lineEnd(t, p) then p + 1 else p))
@@ -797,6 +812,14 @@ object Vim:
               case Some(i) => Some(Left(s"E86: Buffer $i does not exist"))
               case None => ok(switchTo(ed, ed.prev))
           case List("K") => ok(lookup(ed))
+          case List("TAB") if !b.isOrg => normalParse(ed, List("%"), None, 1)
+          case List("<backtab>") if !b.isOrg => ok(ed)
+          case List("RET") if !b.isOrg && b.source.isInstanceOf[Source.NoteSrc] => ok(lineMove(ed, 1).pipe(e => moveTo(e, Text.firstNonBlank(e.buf.text, e.buf.point), keepGoal = false)))
+          case List("g", "d") if b.lang.isCode => ok(Coding.gotoDefinition(ed))
+          case List("]", "e") => ok(Coding.nextProblem(ed, 1))
+          case List("[", "e") => ok(Coding.nextProblem(ed, -1))
+          case List("M-h") | List("M-<left>") | List("M-H") | List("M-S-<left>") if !b.isOrg => ok(Coding.dedent(ed))
+          case List("M-l") | List("M-<right>") | List("M-L") | List("M-S-<right>") if !b.isOrg => ok(applyOp(ed, ">", p, p, true))
           case List("TAB") => ok(Ed.orgCycle(ed, false))
           case List("<backtab>") => ok(Ed.orgGlobalCycle(ed))
           case List("RET") if b.source.isInstanceOf[Source.Menu] => ok(Emacs.menuOpen(ed).getOrElse(ed))
@@ -925,10 +948,7 @@ object Vim:
 
   private def exitVisual(e: Ed): Ed = e.copy(vs = VState.Normal, pending = Nil, blockDollar = false).withBuf(_.copy(mark = None))
 
-  private def toggleComment(ed: Ed, first: Int, last: Int): Ed =
-    val ls = ed.buf.lines
-    val all = (first to last).forall(i => ls(i).startsWith("# ") || ls(i).isEmpty)
-    mapLines(ed, first, last, first)(_.map(l => if all then l.stripPrefix("# ") else if l.isEmpty then "" else "# " + l))
+  private def toggleComment(ed: Ed, first: Int, last: Int): Ed = Coding.toggleComment(ed, first, last)
 
   /** `None`: needs another key; `Some(None)`: not a shared visual key. */
   private def commonVisual(ed: Ed, rest: List[String], count: Option[Int], a: Int, z: Int): Option[Option[Ed]] =
@@ -996,6 +1016,7 @@ object Vim:
               val s = t.substring(a, z).map(x => if x == '\n' then x else ch.head)
               exit(replace(ed, a, z, s, a))
             }
+          case List("p") | List("P") if ed.sysClip && ed.reg.isEmpty => ed.copy(pending = Nil).emit(Effect.PutClipboard("v" + rest.head, 1))
           case List("p") | List("P") =>
             val kill = ed.reg.filter(r => r != '+' && r != '*').flatMap(getReg(ed, _)).getOrElse(ed.kill)
             val deleted = t.substring(a, z)
@@ -1107,6 +1128,7 @@ object Vim:
           case List("<") =>
             exit(mapBlock(ed, c1, Int.MaxValue)(s => s.drop(math.min(2 * count.getOrElse(1), s.takeWhile(_ == ' ').length))))
           case List("J") => exit(join(at(ed, l1, 0), math.max(2, l2 - l1 + 1), spaces = true))
+          case List("p") | List("P") if ed.sysClip && ed.reg.isEmpty => ed.copy(pending = Nil).emit(Effect.PutClipboard("v" + rest.head, 1))
           case List("p") | List("P") =>
             val kill = ed.reg.filter(r => r != '+' && r != '*').flatMap(getReg(ed, _)).getOrElse(ed.kill)
             val e1 = mapBlock(ed, c1, c2)(_ => "")

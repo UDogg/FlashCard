@@ -562,3 +562,23 @@ tr.kb-cur > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .kb-sheet h3 { margin: .9rem 0 .3rem; }
 .kb-sheet td:first-child { white-space: nowrap; }
 .modal:has(.kb-sheet-modal) { width: min(980px, 100%); }
+
+/* ---- coding mode: syntax colours, bracket match, problems ---- */
+.o-xkw { color: var(--g-yellow); font-weight: 600; }
+.o-xtype { color: var(--g-quartz); }
+.o-xstr { color: var(--g-green); }
+.o-xnum, .o-xconst { color: var(--g-wisteria); }
+.o-xcom { color: var(--g-brown); font-style: italic; }
+.o-xfn { color: var(--g-niagara); }
+.o-xdec, .o-xpre { color: var(--g-quartz); font-style: italic; }
+.o-xbi { color: var(--g-niagara); font-style: italic; }
+.o-mb { background: var(--g-bg3); outline: 1px solid var(--g-quartz); border-radius: 2px; }
+.o-perr { text-decoration: wavy underline var(--g-red); text-underline-offset: 3px; }
+.o-pwarn { text-decoration: wavy underline var(--g-brown); text-underline-offset: 3px; }
+.sc-row.has-error .sc-num, .sc-row.has-warning .sc-num { width: 3.2em; padding-right: 1em; }
+.sc-row.has-error .sc-num::before { content: "●"; color: var(--g-red); float: left; padding-left: .3em; }
+.sc-row.has-warning .sc-num::before { content: "●"; color: var(--g-brown); float: left; padding-left: .3em; }
+.sc-check { color: var(--g-green); }
+.sc-check.bad { color: var(--g-red); font-weight: 700; }
+.sc-check.warn { color: var(--g-brown); }
+.sc-repo { color: var(--g-niagara); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }

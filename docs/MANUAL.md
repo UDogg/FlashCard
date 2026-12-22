@@ -547,6 +547,20 @@ words can come in any order.
 - **`C-c v`** or **`SPC t e`**: Vim keys off / on *everywhere* (your choice is remembered).
 - In the browser `M-` means **Alt** (Option on a Mac) and `C-` means **Ctrl**.
 
+### Copy and paste with other apps
+
+- **Ctrl+V** (Cmd+V on a Mac, also Ctrl+Shift+V and Shift+Insert) pastes from the system clipboard in
+  every state. In Vim's normal state it pastes like `p` (after the cursor; text ending in a newline goes
+  below as whole lines), in visual state it replaces the selection, and while typing or in the
+  minibuffer it inserts at the cursor. One `u` undoes it.
+- **`p`, `P`, `gp`, `gP`, visual `p` and `C-y`** paste text you copied in another app first, and
+  otherwise the newest kill, as Doom Emacs does. The first time, the browser may ask to let the page see
+  the clipboard. If you refuse (or the browser can't), they paste the editor's own kill ring.
+- Every yank (`y`, `M-w`) and kill (`d`, `C-k`, `C-w`) also goes to the system clipboard, so you can
+  paste it into other apps. Named registers (`"ap`) never touch the clipboard; `"+p` always reads it.
+- Ctrl+V used to start a visual block, which is now on **`C-q`** (Vim's own alternative). With Emacs keys
+  it used to scroll down a screen: use **PageDown** (and `M-v` or PageUp to go back). `C-x C-v` is unchanged.
+
 ### Split windows
 
 Show two buffers side by side, or the same note twice, each with its own cursor.
@@ -569,8 +583,113 @@ Vim splits move the cursor to the new window; Emacs splits leave it where it was
 
 Each window has its own mode line: state (`<N>` `<I>` `<V>` `<VL>` `<VB>` `<R>`, `<E>` after `C-z`,
 `Emacs` with Vim keys off) · `**` modified (`%%` read-only, `--` saved) · buffer name · line:column
-and position · `Org` (`Org Abbrev` with abbrev mode on) · `recording @q` or `Def` while a macro is being
-recorded · the pending prefix argument · a hint. The selected window's mode line is brighter.
+and position · the buffer's language (`Org`, `Python`, `Java`, `C++`, `C`, `Markdown`, `Text`; ` Abbrev`
+is added with abbrev mode on) · in code files, `✓` or the number of problems (`✗ 2`, `⚠ 1`) · `⎇ path` once
+the file has been pushed to GitHub · `recording @q` or `Def` while a macro is being recorded · the pending
+prefix argument · a hint. The selected window's mode line is brighter.
+
+### Coding mode: Python, Java, C++ and C
+
+Give a note a file name and the editor treats it as a source file. `SPC .` (or `C-x C-f`, `:e`) and
+then `hello.py`, `Main.java`, `algo.cpp`, `util.h` or `sum.c` creates one. The extension picks the
+language: `.py .pyw .pyi` Python · `.java` Java · `.cpp .cc .cxx .hpp .hh .h .ino` C++ · `.c` C. The
+file is still a note: it is saved encrypted in your vault like every other note, it shows up under
+**Scratch notes**, and you can rename it (`:rename`, `SPC f r`). Renaming changes its language.
+
+**Starting a file.** A new code file starts from a short template with the cursor where you'll type
+first: a `main()` guarded by `if __name__ == "__main__":` for Python, a class named after the file with
+`public static void main` for Java (a file that isn't a valid class name gets `Main`), `#include
+<iostream>` and `int main()` for C++, `#include <stdio.h>` for C, and `#pragma once` for headers.
+
+**Colours.** Keywords, types, strings (including Python triple quotes and f-strings, Java text blocks
+and C++ raw strings), numbers, comments, function names, decorators and annotations, preprocessor
+lines and built-ins each get their own colour. The bracket that matches the one at the cursor is boxed.
+
+**Indentation.** The editor works out where each line belongs from the code above it:
+
+| Key | Does |
+|---|---|
+| `RET` (`C-j`), `o`, `O` | New line at the right indentation: one level in after `:` in Python or an opening `{ ( [`, back out after `return`, `pass`, `break`, `continue` or `raise` |
+| `RET` between `{}` / `()` / `[]` | Opens the pair onto three lines with the cursor on the indented middle one |
+| `TAB` | Indents the line where it belongs (then jumps to its first character). In Python, where more than one level is valid, pressing it again cycles through them |
+| `S-TAB`, `M-<left>`, `M-h` | One level out |
+| `}`, `)`, `]`, `else`, `elif`, `except`, `finally`, `case`, `default:`, `public:` | Snap to their column as you type them |
+| `DEL` in leading spaces | Back one indentation step instead of one space |
+| `==`, `=` + motion, `gg=G`, `C-M-\` | Reindent lines (in Python, a line keeps its indentation when that is still valid) |
+| `>>` `<<` `:>` `:<` | Shift by the indentation step (4 spaces in code and text files, 2 in Org notes) |
+
+Continuation lines inside brackets line up after the opening bracket, or one level in when the bracket
+ends its line. C and C++ preprocessor lines stay at column 0, `switch` cases sit at the switch's level
+with their bodies one level in, and braces on their own line (Allman style) are understood.
+
+**Pairs.** Typing `(`, `[`, `{`, `"` or `'` adds the closing half. Typing the closing half when it's
+already there steps over it, and `DEL` between an empty pair removes both. Quotes don't pair inside
+comments, after a letter (so `don't` works) or inside a string. A bracket typed in front of a word
+doesn't pair either.
+
+**Comments.** `gcc` (one line), `gc` + any motion (`gcap`, `gcj`, `gcG`), visual `gc`, `M-;` (region or
+line) and `C-x C-;` (line, then down; repeat it) comment or uncomment with `#` (Python) or `//` (Java,
+C, C++). The comment marker goes at the lines' shared indentation.
+
+**Problems.** As you type, the editor checks for unmatched, mismatched or unclosed brackets;
+unterminated strings, block comments and triple-quoted strings; Python indentation errors (unexpected
+indent, a missing indented block, a dedent to a level that doesn't exist, tabs mixed with spaces); and a
+public Java class whose name doesn't match its file. Problem lines get a dot in the margin and a wavy
+underline, and hovering over the line shows the message. Then:
+
+| Key | Does |
+|---|---|
+| `]e` `[e`, `M-g n` `M-g p`, `:cn` `:cp`, `C-c ! n` `C-c ! p` | Next / previous problem (the message appears in the echo area) |
+| `SPC c x`, `:make`, `:clist`, `C-c ! l`, `M-x flycheck-list-errors` | List them in `*Problems*`; `RET` jumps to one |
+
+This is a checker for typing mistakes, not a compiler: it does not know about types, imports or names.
+
+**Definitions.**
+
+| Key | Does |
+|---|---|
+| `SPC c j`, `SPC s i`, `M-g i`, `:Symbols`, `M-x imenu` | Jump to a function, method, class or struct by name, with completion |
+| `gd`, `M-.`, `SPC c d` | Jump to the definition of the name under the cursor (in this file); `M-,` comes back |
+| `[[` `]]`, `C-M-a` `C-M-e` | Previous / next definition; start / end of the current one |
+| `C-M-h` | Mark the whole definition |
+| `TAB` in Vim normal state, `%` | Jump to the matching bracket |
+| `SPC c f`, `:Format` | Reindent the whole file and remove trailing spaces |
+| `SPC c w`, `M-x delete-trailing-whitespace` | Remove trailing spaces only |
+
+**Running code.** The editor checks and indents code but does not run or compile it.
+
+### Plain-text files
+
+Any other file name with an extension (`notes.txt`, `todo.md`, `data.csv`, `config.json`, `deploy.sh`,
+`query.sql`, …) is a plain-text file. It has no Org folding, headings or links: `RET` keeps the current
+line's indentation, `TAB` inserts spaces and `>>` shifts by 4. Markdown (`.md`) also colours headings,
+emphasis, inline code and fenced code blocks. Names without an extension stay Org notes, as before.
+
+### Saving files to the GitHub repository
+
+Every file is kept encrypted in your vault. To put a copy into the repository as an ordinary,
+**unencrypted** file (to share code, keep a README, or run it elsewhere), use the repository and token
+you set up on the **Sync** page ([section 15](#15-sync-with-github)). The token needs *Contents: read
+and write* on that repository.
+
+| Key | Does |
+|---|---|
+| `SPC g w`, `:Gwrite`, `C-x v v`, `M-x my/repo-push` | Commit this file to `files/NAME` in the repository |
+| `:Gwrite PATH` | Commit it to another path, such as `src/main.py`; later pushes reuse that path |
+| `:Gwrite!` | Overwrite the repository's copy even if it changed on GitHub |
+| `SPC g o`, `:Gread PATH`, `C-x v f` | Open a repository file (it becomes a new note, encrypted in your vault). Completion lists the repository's files |
+| `SPC g r`, `:Gread`, `C-x v u` | Reload this file from the repository (`:Gread!` or `C-u` first throws away unsaved changes) |
+| `SPC g l`, `:Gls`, `C-x v d` | List the repository's files in `*Repo files*`; `RET` opens one |
+
+The first push to a path asks `(y or n)`, because the copy on GitHub is plain text that anyone who can
+read the repository can read. Each commit is named `Add PATH` or `Update PATH`. The editor remembers
+which version of the file it last pushed or read. If someone has changed the file on GitHub since then,
+the push stops and tells you: `:Gread!` takes GitHub's copy, `:Gwrite!` keeps yours. Pushing a file
+that already matches GitHub makes no commit.
+
+To protect the vault, the editor refuses absolute paths, `..`, anything under `.git` or `.github`, the
+vault's own sync file and any `*.vault.json`, and binary types such as images or archives. Vault files
+are left out of the file list. Reading a file works without a token when the repository is public.
 
 ### Everything you can't do in a browser, and what happens instead
 
@@ -597,7 +716,7 @@ for a command with `SPC H w` / `F1 w`, and search commands with `SPC H a` / `F1 
 #### Opening and closing
 
 - Ctrl+` or Alt+X anywhere in FlashVault opens the editor on the last buffer
-- SPC x (Vim) / C-c SPC x (Emacs) jumps to `*scratch*`
+- SPC x (Vim) / C-c SPC x (Emacs) jumps to *scratch*
 - :q, ZZ and C-w q close the window; the last one saves every note and closes the editor (also SPC q, C-x C-c)
 - Notes are stored inside your encrypted vault and synced with it
 - Browsers keep Ctrl+W, Ctrl+N and Ctrl+T: use the arrows for C-n, M-x kill-region for C-w, ESC w for M-w if Alt is taken
@@ -609,7 +728,9 @@ Vim keys are on by default, set up so you learn the Emacs keys along the way:
 - Normal and visual state are Vim, with a Doom-style SPC leader
 - Insert state uses Emacs keys: C-a/C-e line start/end, C-k kill to end,
   C-n/C-p/C-f/C-b move, M-f/M-b words, C-y paste, C-w kill word, C-u to the line start,
-  C-r x inserts register x, C-v or C-q inserts the next key literally
+  C-r x inserts register x, C-q inserts the next key literally
+- Ctrl+V pastes from the system clipboard in every state (Cmd+V on a Mac); p, P and C-y also paste
+  text copied in another app (the browser may ask once). Visual block moved to C-q
 - C-z flips the current buffer to pure Emacs keys and back
 - C-c v (SPC t e) turns Vim keys off and on everywhere
 - M-SPC is the leader from insert state, C-c SPC the leader without Vim keys
@@ -692,12 +813,21 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `SPC b r` | Rename this note |
 | `SPC b s` | Save the note (or apply the deck outline) |
 | `SPC b x` | Open the *scratch* buffer |
+| `SPC c d` | Code: jump to the definition of the name under the cursor |
+| `SPC c f` | Code: reindent the whole file and drop trailing spaces |
+| `SPC c j` | Jump to a definition (or Markdown heading) in this file, by name |
+| `SPC c w` | Remove the spaces at the ends of lines |
+| `SPC c x` | Code: list problems (brackets, strings, comments, Python indentation) |
 | `SPC f D` | Delete this note from the vault |
 | `SPC f R` | Rename this note |
 | `SPC f f` | Open or create a note |
 | `SPC f i` | Insert a whole note at point |
 | `SPC f r` | Rename this note |
 | `SPC f s` | Save the note (or apply the deck outline) |
+| `SPC g l` | List the files in the GitHub repository; RET opens one |
+| `SPC g o` | Open a file from the GitHub repository |
+| `SPC g r` | Replace this file with its copy in the repository (C-u: even with unsaved changes) |
+| `SPC g w` | Commit this file to the GitHub repository as plain text (asks the first time) |
 | `SPC h` | Key reference (*help*) |
 | `SPC i r` | Show every register |
 | `SPC i s` | Expand the abbrev before point |
@@ -721,6 +851,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `SPC o t` | Open *shell*, a buffer for the built-in commands |
 | `SPC q` | Save notes and close the editor |
 | `SPC s R` | Replace one match at a time: SPC yes, DEL no, ! all, ^ back, , replace and stay, . replace and stop, RET quit |
+| `SPC s i` | Jump to a definition (or Markdown heading) in this file, by name |
 | `SPC s j` | Show the jump list |
 | `SPC s r` | Show the marks |
 | `SPC s s` | Search forward as you type |
@@ -818,7 +949,8 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `r R` | Replace one character / replace mode (DEL restores) |
 | `J gJ` | Join lines (gJ without a space) |
 | `~` | Toggle the case of the character |
-| `p P gp gP` | Paste after / before (g… leaves the cursor after the text) |
+| `p P gp gP` | Paste after / before (g… leaves the cursor after the text); text copied in another app comes first |
+| `C-v` | Paste from the system clipboard, like p (visual block: C-q) |
 | `"{reg}` | Use a register for the next delete, yank or paste: "ayy, "Ayy appends, "ap, "_d deletes for good, "+y the clipboard |
 | `u C-r U` | Undo, redo, undo every change on the line |
 | `.` | Repeat the last change |
@@ -827,11 +959,22 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `gcc` | Comment or uncomment the line |
 | `[SPC ]SPC` | Add blank lines above / below |
 
+##### Code
+
+| Key | Does |
+|---|---|
+| `gc` | Comment or uncomment over a motion: gcap paragraph, gcj two lines, gcG to the end |
+| `gd` | In code: the definition of the name under the cursor (elsewhere: its first use) |
+| `]e` | Next problem (brackets, strings, Python indentation) |
+| `[e` | Previous problem |
+| `==` | Reindent the line (= with a motion: gg=G reindents the file) |
+| `TAB` | In code: jump to the matching bracket (in Org: fold the heading) |
+
 ##### Visual
 
 | Key | Does |
 |---|---|
-| `v V C-v` | Select characters, lines, a block (also C-q); gv reselects |
+| `v V C-q` | Select characters, lines, a block (Ctrl+V pastes instead); gv reselects |
 
 ##### Macros
 
@@ -897,7 +1040,8 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `~ u U g?` | Toggle case, lower, upper, ROT13 |
 | `gq J gJ` | Refill, join lines |
 | `r{c}` | Replace every selected character with c |
-| `p` | Replace the selection with the newest kill |
+| `p` | Replace the selection with the newest kill (or text copied in another app) |
+| `C-v` | Replace the selection with the system clipboard |
 | `C-a` | Add 1 to the first number on each line (g- subtracts) |
 | `:` | Ex command on the selected lines ('<,'>) |
 | `gc` | Comment or uncomment the lines |
@@ -933,6 +1077,10 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `:echo 2*3+1` | Calculator |
 | `:noh :f :sh :help :scratch` | Clear highlight, file info, *shell*, *help*, *scratch* |
 | `:rename NAME :delete :emacs` | Rename or delete the note (:delete with no range; also :Delete, :rm); toggle Vim keys |
+| `:make :clist :cn :cp` | Code: list problems, next / previous problem |
+| `:Format :Symbols` | Code: reindent the file; jump to a definition |
+| `:Gwrite [PATH] :Gwrite!` | Commit this file to the GitHub repository in plain text (! overwrites a newer copy) |
+| `:Gread [PATH] :Gread! :Gls` | Open a repository file, or reload this one from it (! drops unsaved changes); list files |
 
 - Ranges: % whole buffer, . this line, $ last, 42, 'a mark a, '<,'> the selection, /pat/ next match, ?pat? previous; +N and -N offsets
 - Patterns are Vim style: \< \> word ends, \( \) groups, \{n,m}; lowercase searches ignore case
@@ -961,7 +1109,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-M-e` | End of this heading's subtree |
 | `M-<` | Start of the buffer |
 | `M->` | End of the buffer |
-| `C-v` | Down a screen |
+| `C-v` | Paste from the system clipboard, as in other apps (a screen down: PageDown; back up: M-v) |
 | `M-v` | Up a screen |
 | `C-l` | Put the cursor line at the centre, then top, then bottom |
 | `C-x [` | Back to the previous page break (C-q C-l inserts one) |
@@ -983,7 +1131,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 | `C-w` | Kill the region, or the previous word (browsers keep Ctrl+W: M-x kill-region) |
 | `M-w` | Copy the region, or the whole line |
 | `M-z` | Kill through the next occurrence of a character |
-| `C-y` | Paste the newest kill (C-u 2 C-y the one before) |
+| `C-y` | Paste the newest kill, or text copied in another app (C-u 2 C-y the one before) |
 | `M-y` | Right after C-y: swap it for the next older kill |
 | `C-/` | Undo (also C-_ and C-x u) |
 | `C-?` | Redo |
@@ -1042,7 +1190,7 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 
 | Key | Does |
 |---|---|
-| `TAB` | Fold a heading, next table cell, or indent |
+| `TAB` | Fold a heading, next table cell, or indent; in code, indent the line (Python: again to cycle levels) |
 | `C-o` | Open a line after point |
 | `C-S-o` | Open a line above, keeping the indentation |
 | `C-M-o` | Move the rest of the line straight down |
@@ -1090,8 +1238,14 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 
 | Key | Does |
 |---|---|
-| `M-.` | Follow the link at point, or jump to a heading that mentions the word |
+| `M-.` | Follow the link at point, or jump to a heading that mentions the word; in code, the definition of the name |
 | `M-,` | Back to where M-. started |
+
+##### Code
+
+| Key | Does |
+|---|---|
+| `M-;` | Comment or uncomment the region's lines, or this line (# in Python and Org, // in Java and C++) |
 
 ##### Multiple windows
 
@@ -1283,11 +1437,42 @@ Each window shows a buffer with its own cursor; the same note in two windows sta
 - Tables: start a line with | and press TAB to align and jump to the next cell
 - Links: [[Other note]] opens that note; [[https://example.com][text]] opens the page (C-c C-o, gx, M-. or C-])
 - C-c . inserts today's date as <2026-01-01 Thu>
-- Markup: `*bold*` /italic/ =verbatim= ~code~ +strike+ _underline_
+- Markup: *bold* /italic/ =verbatim= ~code~ +strike+ _underline_
+
+#### Coding mode (Python, Java, C, C++) and plain-text files
+
+A note whose name ends in a file extension is a file: SPC . hello.py (C-x C-f, :e) makes one.
+- .py Python; .java Java; .cpp .cc .h .hpp C++; .c C: colours, smart indentation, checks
+- .txt .md .json .csv .sh and other text files: plain text (Markdown gets headings and code colours)
+- A new code file starts from a template (a main function, or the class named after a .java file)
+- RET indents the new line; between brackets it opens a block. o and O indent too
+- TAB indents the line where it belongs; in Python press it again to cycle the valid levels
+- S-TAB (M-h, M-<left>) one level out; >> << shift by the language's indent (4 spaces)
+- Brackets and quotes come in pairs; typing the closing one steps over it; DEL deletes an empty pair
+- In leading spaces DEL goes back one indentation step; } else: case: snap to the right column
+- == or = with a motion reindents (gg=G the file); SPC c f or :Format also drops trailing spaces
+- gcc, gc{motion}, visual gc, M-;, C-x C-; comment and uncomment (# or //)
+- The bracket matching the one at the cursor is highlighted; % (TAB in Vim normal state) jumps to it
+- [[ ]] (C-M-a C-M-e) previous and next definition; C-M-h marks one; SPC c j, SPC s i, M-g i jump by name
+- gd, M-., SPC c d: the definition of the name under the cursor in this file
+- Problems: unbalanced brackets, unterminated strings and comments, Python indentation errors,
+  a public Java class in the wrong file. The mode line counts them; ]e [e, M-g n M-g p step through,
+  SPC c x, :make, C-c ! l list them (RET jumps)
+- The editor checks and indents but does not run or compile code
+
+#### Repository files (plain text on GitHub)
+
+Files are notes, so they are saved encrypted in your vault. To share one as an ordinary file:
+- SPC g w, :Gwrite [path], C-x v v commit this file to the repository GitHub sync uses,
+  as files/NAME unless you give a path; the first push to a path asks, as GitHub's copy is NOT encrypted
+- Pushing again updates it; if it changed on GitHub since, you're told: :Gwrite! overwrites
+- SPC g o, :Gread PATH, C-x v f open a repository file (as a new note); SPC g r, :Gread, C-x v u reload this one
+- SPC g l, :Gls, C-x v d list the repository's files; RET opens one
+- Needs the repository and a token with Contents: write on the Sync page; vault files and .github are off limits
 
 #### Deck outlines
 
-Switch to a buffer named `*outline: Deck*` to edit that deck as Org text
+Switch to a buffer named *outline: Deck* to edit that deck as Org text
 (the same format as the Outline page). C-x C-s, :w or C-c C-c applies it to your cards.
 
 #### What a browser editor can't do, and what happens instead
@@ -1780,7 +1965,14 @@ next page · `g g` / `G` top / bottom · lists: `j` `k` move, `Enter`/`o` open, 
 
 **Palette:** `↑ ↓` move · `Enter` run · `Esc` close
 
-**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` (or `F1 ?`) inside the editor shows them all.
+**Scratch editor:** see [section 12](#12-scratch-editor); `SPC h` (or `F1 ?`) inside the editor shows them all. `Ctrl+V` pastes from other apps in every state; `C-q` starts a visual block.
+
+**Coding mode (files named `x.py`, `X.java`, `x.cpp`, `x.c`):** `RET`/`TAB` smart indent · `gcc` / `M-;`
+comment · `]e` `[e` problems · `SPC c x` list problems · `gd` / `M-.` definition · `SPC c j` jump to a
+symbol · `SPC c f` format · `%` matching bracket
+
+**Repository files:** `SPC g w` / `:Gwrite` push (plain text) · `SPC g o` / `:Gread PATH` open ·
+`SPC g r` reload · `SPC g l` / `:Gls` list
 
 **Terminal (`flashcards study`):** `Enter` reveal · `1–4` + Enter rate · `q` quit and save
 

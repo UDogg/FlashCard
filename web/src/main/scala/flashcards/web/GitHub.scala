@@ -8,8 +8,9 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
 
 /**
- * Minimal GitHub REST client (Contents API) for reading and committing the encrypted vault file.
- * Only ciphertext ever leaves the browser.
+ * Minimal GitHub REST client (Contents API) for reading and committing the encrypted vault file,
+ * and the plain-text files the scratch editor pushes on purpose (`SPC g w`). The vault itself only
+ * ever leaves the browser as ciphertext.
  */
 object GitHub:
   final case class RemoteFile(content: String, sha: String)
@@ -74,6 +75,36 @@ object GitHub:
     dom.fetch(s"$Api/repos/${enc(owner)}/${enc(repo)}/contents/${enc(path)}", init).toFuture.flatMap { resp =>
       if !resp.ok then fail(resp)
       else resp.json().toFuture.map(j => j.asInstanceOf[js.Dynamic].content.sha.asInstanceOf[String])
+    }
+
+  /** Create or update a file; returns the new blob sha and the commit sha. */
+  def putFile(owner: String, repo: String, branch: String, path: String, token: String, content: String, sha: Option[String], message: String): Future[(String, String)] =
+    val body = js.Dynamic.literal(message = message, content = WebCrypto.toBase64(WebCrypto.utf8(content)), branch = branch)
+    sha.foreach(s => body.updateDynamic("sha")(s))
+    val init = new RequestInit {}
+    init.method = HttpMethod.PUT
+    init.headers = headers(token)
+    init.body = js.JSON.stringify(body)
+    dom.fetch(s"$Api/repos/${enc(owner)}/${enc(repo)}/contents/${enc(path)}", init).toFuture.flatMap { resp =>
+      if !resp.ok then fail(resp)
+      else resp.json().toFuture.map { j =>
+        val d = j.asInstanceOf[js.Dynamic]
+        (d.content.sha.asInstanceOf[String], scala.util.Try(d.commit.sha.asInstanceOf[String]).getOrElse(""))
+      }
+    }
+
+  /** Every file path on a branch (one request; GitHub truncates past 100,000 entries). */
+  def listFiles(owner: String, repo: String, branch: String, token: String): Future[List[String]] =
+    val init = new RequestInit {}
+    init.headers = headers(token)
+    init.cache = dom.RequestCache.`no-store`
+    dom.fetch(s"$Api/repos/${enc(owner)}/${enc(repo)}/git/trees/${js.URIUtils.encodeURIComponent(branch)}?recursive=1", init).toFuture.flatMap { resp =>
+      if !resp.ok then fail(resp)
+      else resp.json().toFuture.map { j =>
+        j.asInstanceOf[js.Dynamic].tree.asInstanceOf[js.Array[js.Dynamic]].toList
+          .filter(_.`type`.asInstanceOf[String] == "blob")
+          .map(_.path.asInstanceOf[String])
+      }
     }
 
   /** Check that a token can see the repository; returns whether it can push. */
