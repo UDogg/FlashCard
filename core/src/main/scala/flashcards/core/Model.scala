@@ -81,13 +81,19 @@ final case class ReviewLog(
     durationMs: Long = 0L
 ) derives ReadWriter
 
-/** A free-form Org-mode note written in the scratch editor. Encrypted with the rest of the vault. */
+/**
+ * A note written in the scratch editor: an Org note, or a file such as `hello.py` or `todo.txt`
+ * when the title is a file name. Encrypted with the rest of the vault. `repoPath` and `repoSha`
+ * remember where it was last pushed to (or read from) the GitHub repository as plain text.
+ */
 final case class Note(
     id: String,
     title: String,
     body: String = "",
     createdAt: Long = 0L,
-    updatedAt: Long = 0L
+    updatedAt: Long = 0L,
+    repoPath: String = "",
+    repoSha: String = ""
 ) derives ReadWriter
 
 final case class AuditEntry(at: Long, action: String, detail: String = "", device: String = "") derives ReadWriter

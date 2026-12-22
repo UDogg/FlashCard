@@ -68,7 +68,7 @@ object Bindings:
     B("Case change", "M-l", "downcase-word", "Lowercase the word"),
     B("Case change", "M-c", "capitalize-word", "Capitalise the word"),
     // formatting
-    B("Formatting", "TAB", "org-cycle", "Fold a heading, next table cell, or indent"),
+    B("Formatting", "TAB", "org-cycle", "Fold a heading, next table cell, or indent; in code, indent the line (Python: again to cycle levels)"),
     B("Formatting", "C-o", "open-line", "Open a line after point"),
     B("Formatting", "C-S-o", "open-line-above", "Open a line above, keeping the indentation"),
     B("Formatting", "C-M-o", "split-line", "Move the rest of the line straight down"),
@@ -87,7 +87,9 @@ object Bindings:
     B("Shell", "M-|", "shell-command-on-region", "Pipe the region through a command (C-u M-| replaces the region)"),
     B("Calculator", "M-:", "eval-expression", "Evaluate arithmetic: 2^10/3, sqrt(2), max(3,7)"),
     B("Calculator", "C-M-x", "eval-defun", "Evaluate the current line"),
-    B("Links", "M-.", "xref-find-definitions", "Follow the link at point, or jump to a heading that mentions the word"),
+    B("Links", "M-.", "xref-find-definitions", "Follow the link at point, or jump to a heading that mentions the word; in code, the definition of the name"),
+    // coding mode
+    B("Code", "M-;", "comment-dwim", "Comment or uncomment the region's lines, or this line (# in Python and Org, // in Java and C++)"),
     B("Links", "M-,", "xref-go-back", "Back to where M-. started"),
     B("Multiple windows", "C-M-v", "scroll-other-window", "Scroll the other window down (C-M-S-v up)"),
     // org
@@ -208,6 +210,12 @@ object Bindings:
     B("Editing", "& g&", "evil-ex-repeat-substitute", "Repeat the last :s on this line / every line"),
     B("Editing", "C-a g= g-", "evil-numbers/inc-at-pt", "Add 1 to the number at or after the cursor (g- subtracts; C-x is Emacs's prefix)"),
     B("Editing", "gcc", "evilnc-comment-or-uncomment-lines", "Comment or uncomment the line"),
+    B("Code", "gc", "evilnc-comment-operator", "Comment or uncomment over a motion: gcap paragraph, gcj two lines, gcG to the end"),
+    B("Code", "gd", "+lookup/definition", "In code: the definition of the name under the cursor (elsewhere: its first use)"),
+    B("Code", "]e", "next-error", "Next problem (brackets, strings, Python indentation)"),
+    B("Code", "[e", "previous-error", "Previous problem"),
+    B("Code", "==", "evil-indent-line", "Reindent the line (= with a motion: gg=G reindents the file)"),
+    B("Code", "TAB", "evil-jump-item", "In code: jump to the matching bracket (in Org: fold the heading)"),
     B("Editing", "[SPC ]SPC", "+evil/insert-newline-above", "Add blank lines above / below"),
     B("Visual", "v V C-v", "evil-visual-char", "Select characters, lines, a block (also C-q); gv reselects"),
     B("Macros", "q{a-z}", "evil-record-macro", "Record a macro into a register; q stops"),
@@ -269,7 +277,11 @@ object Bindings:
     ":set nu wrap ro tw=72"          -> "Line numbers, wrapping, read-only, text width for gq (no… turns off)",
     ":echo 2*3+1"                    -> "Calculator",
     ":noh :f :sh :help :scratch"     -> "Clear highlight, file info, *shell*, *help*, *scratch*",
-    ":rename NAME :delete :emacs"    -> "Rename or delete the note (:delete with no range; also :Delete, :rm); toggle Vim keys"
+    ":rename NAME :delete :emacs"    -> "Rename or delete the note (:delete with no range; also :Delete, :rm); toggle Vim keys",
+    ":make :clist :cn :cp"           -> "Code: list problems, next / previous problem",
+    ":Format :Symbols"               -> "Code: reindent the file; jump to a definition",
+    ":Gwrite [PATH] :Gwrite!"        -> "Commit this file to the GitHub repository in plain text (! overwrites a newer copy)",
+    ":Gread [PATH] :Gread! :Gls"     -> "Open a repository file, or reload this one from it (! drops unsaved changes); list files"
   )
 
   // ---- lookups ------------------------------------------------------------------------------------

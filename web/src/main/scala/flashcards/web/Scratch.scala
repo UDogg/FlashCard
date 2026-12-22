@@ -6,6 +6,8 @@ import flashcards.core.ed.*
 import org.scalajs.dom
 
 import scala.scalajs.js
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.util.{Failure, Success}
 
 /**
  * The scratch editor: a popup note taker and buffer reader with Vim keys (evil, Doom-style `SPC`
@@ -32,7 +34,9 @@ object Scratch:
     Catalog(
       v.notes,
       ("all", "All decks") :: v.decks.sortBy(_.name.toLowerCase).map(d => (d.id, d.name)),
-      id => App.session.now().fold("")(s => Outline.render(s.now, if id == "all" then Set.empty else Set(id)))
+      id => App.session.now().fold("")(s => Outline.render(s.now, if id == "all" then Set.empty else Set(id))),
+      repo = App.session.now().flatMap(_.repoLabel),
+      repoFiles = state.now().fold(Nil)(_.catalog.repoFiles)
     )
 
   def toggle(): Unit = if open.now() then close() else show()
@@ -115,11 +119,45 @@ object Scratch:
               })
               scheduleAutosave()
             }, { (_: js.Any) => state.update(_.map(_.msg("Clipboard access was refused: paste with Ctrl+V"))) })
+        case Effect.PushFile(id, path, text, sha, force) =>
+          s.pushPlain(path, text, sha, force).onComplete {
+            case Success((blob, commit)) =>
+              recordRepo(s, id, path, blob)
+              if commit == "unchanged" then
+                after(e => Coding.pushed(e, id, path, blob, "").msg(s"$path on GitHub already matches this file"))
+              else after(Coding.pushed(_, id, path, blob, commit))
+            case Failure(err) => after(Coding.failed(_, s"Not pushed: ${err.getMessage}"))
+          }
+        case Effect.FetchFile(path, force) =>
+          s.fetchPlain(path).onComplete {
+            case Success(f)   => after(Coding.fetched(_, path, f.content, f.sha, force))
+            case Failure(err) => after(Coding.failed(_, s"Not read: ${err.getMessage}"))
+          }
+        case Effect.ListRepo(show) =>
+          s.listPlain().onComplete {
+            case Success(paths) => after(Coding.listed(_, paths, show))
+            case Failure(err)   => if show then after(Coding.failed(_, s"Couldn't list the repository: ${err.getMessage}"))
+          }
+        case Effect.NoteRepo(id, path, sha) => recordRepo(s, id, path, sha)
         case Effect.Clipboard(text) =>
           val clip = dom.window.navigator.asInstanceOf[js.Dynamic].clipboard
           if !js.isUndefined(clip) then
             try clip.writeText(text).`catch`((_: js.Any) => ())
             catch case _: Throwable => ()
+    }
+
+  /** Apply an answer from GitHub to the editor, then run whatever it asks for next. */
+  private def after(f: Ed => Ed): Unit =
+    state.now().foreach(ed => commit(f(ed.copy(now = Ui.now()))))
+    scheduleAutosave()
+
+  /** Remember in the vault where a note lives in the repository (so the next push can spot changes). */
+  private def recordRepo(s: Session, id: String, path: String, sha: String): Unit =
+    s.updateQuiet { v =>
+      if v.notes.exists(n => n.id == id && (n.repoPath != path || n.repoSha != sha)) then
+        val now = Ui.now()
+        v.copy(notes = v.notes.map(n => if n.id == id then n.copy(repoPath = path, repoSha = sha, updatedAt = math.max(n.updatedAt, now)) else n), updatedAt = now)
+      else v
     }
 
   private def scroll(win: Int, to: ScrollTo): Unit =
@@ -374,10 +412,30 @@ object Scratch:
       div(cls := "sc-modeline", modeLine(ed, b, selected))
     )
 
+  /** Colours and problems of the last text seen per buffer, so a cursor move doesn't redo them. */
+  private val codeCache = scala.collection.mutable.Map.empty[String, (String, Lang, Vector[List[Org.Span]], Map[Int, List[Problem]])]
+
+  private def codeInfo(b: Buf): (Vector[List[Org.Span]], Map[Int, List[Problem]]) =
+    codeCache.get(b.name) match
+      case Some((t, l, spans, probs)) if (t eq b.text) || (t == b.text && l == b.lang) => (spans, probs)
+      case _ =>
+        val spans = Code.highlight(b.lines, b.lang)
+        val probs = Coding.problems(b).groupBy(_.line)
+        if codeCache.size > 40 then codeCache.clear()
+        codeCache(b.name) = (b.text, b.lang, spans, probs)
+        (spans, probs)
+
   private def renderBuffer(ed: Ed, b: Buf, selected: Boolean): HtmlElement =
     val ls      = b.lines
-    val hid     = Org.hidden(ls, b.folds)
-    val blocks  = Org.blockFlags(ls)
+    val org     = b.isOrg
+    val hid     = if org then Org.hidden(ls, b.folds) else Vector.fill(ls.length)(false)
+    val blocks  = if org then Org.blockFlags(ls) else Vector.fill(ls.length)(false)
+    val (codeSpans, probs) = if org || b.lang == Lang.Text then (Vector.empty, Map.empty[Int, List[Problem]]) else codeInfo(b)
+    // the bracket at (or just before) the cursor and its partner
+    val brackets: Set[Int] =
+      if !selected || org || b.lang == Lang.Text then Set.empty
+      else Code.bracketPair(b.text, b.point, b.lang).orElse(Option.when(b.point > 0)(b.point - 1).flatMap(Code.bracketPair(b.text, _, b.lang)))
+        .fold(Set.empty[Int])((x, y) => Set(x, y))
     val sel     = if selected then ed.selRanges else Vector.empty
     val matches = if ed.highlight then ed.search.map((p, _) => Search.all(b.text, p, 0, b.text.length)).getOrElse(Vector.empty) else Vector.empty
     val curLine = b.line
@@ -395,7 +453,8 @@ object Scratch:
           else if relative && i != curLine then math.abs(i - curLine).toString
           else (i + 1).toString
         rows += renderLine(ls(i), i, start, blocks(i), if i == curLine && showCursor then Some(b.point - start) else None,
-          sel, matches, num, b.folds.contains(i) && Org.level(ls(i)) > 0, i == curLine)
+          sel, matches, num, org && b.folds.contains(i) && Org.level(ls(i)) > 0, i == curLine,
+          if org then None else Some(codeSpans.lift(i).getOrElse(Nil)), brackets, probs.getOrElse(i, Nil))
       i += 1
     div(
       cls := "sc-lines",
@@ -418,10 +477,14 @@ object Scratch:
   private def ctl(c: Char): Boolean = c < ' ' && c != '\t' || c == '\u007f'
 
   private def renderLine(line: String, idx: Int, start: Int, inBlock: Boolean, cursor: Option[Int], sel: Vector[(Int, Int)],
-                         matches: Vector[(Int, Int)], num: String, folded: Boolean, current: Boolean): HtmlElement =
+                         matches: Vector[(Int, Int)], num: String, folded: Boolean, current: Boolean,
+                         code: Option[List[Org.Span]] = None, brackets: Set[Int] = Set.empty, problems: List[Problem] = Nil): HtmlElement =
     val n = line.length
     val classes = Array.fill(n)("")
-    Org.spans(line, inBlock).foreach(sp => (sp.start until math.min(sp.end, n)).foreach(j => classes(j) = sp.cls))
+    code.getOrElse(Org.spans(line, inBlock)).foreach(sp => (math.max(0, sp.start) until math.min(sp.end, n)).foreach(j => classes(j) = sp.cls))
+    def add(j: Int, c: String) = if j >= 0 && j < n && !classes(j).split(' ').contains(c) then classes(j) = (classes(j) + " " + c).trim
+    brackets.foreach(p => add(p - start, "mb"))
+    problems.foreach(pr => add(pr.col, if pr.error then "perr" else "pwarn"))
     def inSel(p: Int)   = sel.exists((a, z) => a <= p && p < z)
     def inMatch(p: Int) = matches.exists((a, z) => a <= p && p < z)
     val runs = scala.collection.mutable.ArrayBuffer.empty[HtmlElement]
@@ -433,7 +496,7 @@ object Scratch:
       val (c, s, m, cur) = key
       val isCtl = ctl(line.charAt(j))
       runs += span(
-        cls := ((if c.nonEmpty then List(s"o-$c") else Nil) ++ (if s then List("sel") else Nil) ++ (if m then List("match") else Nil) ++
+        cls := (c.split(' ').toList.filter(_.nonEmpty).map(x => s"o-$x") ++ (if s then List("sel") else Nil) ++ (if m then List("match") else Nil) ++
           (if cur then List("cur") else Nil) ++ (if isCtl then List("ctl") else Nil)).mkString(" "),
         dataAttr("o") := (start + j).toString,
         if isCtl then (if line.charAt(j) == '\u007f' then "^?" else s"^${(line.charAt(j) + 64).toChar}") else line.substring(j, k)
@@ -445,10 +508,32 @@ object Scratch:
     div(
       cls := "sc-row",
       cls("cur-line") := current,
+      cls("has-error") := problems.exists(_.error),
+      cls("has-warning") := problems.nonEmpty && !problems.exists(_.error),
       dataAttr("l") := idx.toString,
+      if problems.nonEmpty then title := problems.map(p => s"${if p.error then "error" else "warning"}: ${p.message}").mkString("\n") else emptyMod,
       span(cls := "sc-num", num),
       div(cls := "sc-text", cls("sel-line") := selectedEmpty, dataAttr("e") := (start + n).toString, runs.toSeq)
     )
+
+  /** Problem count, and where the file lives on GitHub. */
+  private def codeStatus(b: Buf): Modifier[HtmlElement] =
+    if !b.lang.isCode && b.lang != Lang.Markdown then emptyMod
+    else
+      val probs = codeInfo(b)._2.values.flatten.toList
+      val errs = probs.count(_.error)
+      val warns = probs.size - errs
+      val repoPath = b.source match
+        case Source.NoteSrc(id) => state.now().flatMap(_.catalog.notes.find(_.id == id)).map(_.repoPath).filter(_.nonEmpty)
+        case _ => None
+      Seq[Modifier[HtmlElement]](
+        if b.lang.isCode then
+          span(cls := "sc-check", cls("bad") := errs > 0, cls("warn") := errs == 0 && warns > 0,
+            title := "Problems: ]e / [e or M-g n / M-g p step through them; SPC c x lists them",
+            if errs + warns == 0 then "✓" else List(Option.when(errs > 0)(s"✗ $errs"), Option.when(warns > 0)(s"⚠ $warns")).flatten.mkString(" "))
+        else emptyNode,
+        repoPath.fold(emptyNode)(p => span(cls := "sc-repo", title := "Pushed to GitHub as plain text (SPC g w pushes again)", s"⎇ $p"))
+      )
 
   private def modeLine(ed: Ed, b: Buf, selected: Boolean): HtmlElement =
     val l = b.line + 1
@@ -466,7 +551,8 @@ object Scratch:
       span(cls := "sc-mod", if b.readOnly then "%%" else if b.modified then "**" else "--"),
       span(cls := "sc-name", b.name),
       span(cls := "sc-pos", s"L$l:C$c  $pct"),
-      span(cls := "sc-major", if ed.abbrevMode then "Org Abbrev" else "Org"),
+      span(cls := "sc-major", (if b.lang == Lang.Org && b.source == Source.ShellBuf then "Shell" else b.lang.label) + (if ed.abbrevMode then " Abbrev" else "")),
+      codeStatus(b),
       if selected && rec.nonEmpty then span(cls := "sc-rec", rec) else emptyNode,
       if selected && ed.uarg.isDefined then span(cls := "sc-rec", ed.uarg.get.label) else emptyNode,
       if b.source.isInstanceOf[Source.Outline] then span(cls := "sc-hint", "deck outline — C-x C-s / :w applies it") else emptyNode,

@@ -208,6 +208,70 @@ final class Session(initial: Vault, private var vkey: WebCrypto.VaultKey, privat
         }
       attempt(2).andThen { case Failure(e) => syncState.set(SyncState.Failed(e.getMessage)) }
 
+  // ---- plain-text files in the repository (the scratch editor's SPC g w / :Gread) ----------------
+
+  /** "owner/repo@branch" once sync is set up: where the editor pushes files. */
+  def repoLabel: Option[String] =
+    val t = target
+    Option.when(t.isConfigured)(s"${t.owner}/${t.repo}@${t.branch}")
+
+  private val binaryExt = Set("png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "pdf", "zip", "gz", "tgz", "xz", "7z", "jar", "apk", "aab",
+    "dmg", "exe", "msi", "so", "dylib", "dll", "class", "o", "a", "woff", "woff2", "ttf", "otf", "keystore", "jks", "p12", "mp3", "mp4", "wav",
+    "ogg", "mov", "sqlite", "db", "bin")
+
+  private def ext(path: String) = path.split("/").last match
+    case n if n.contains('.') => n.substring(n.lastIndexOf('.') + 1).toLowerCase
+    case _ => ""
+
+  private def plainPathError(path: String): Option[String] =
+    if path == target.path || path.endsWith(".vault.json") then Some(s"$path is an encrypted vault file; pick another path")
+    else if binaryExt.contains(ext(path)) then Some(s"$path looks like a binary file; the editor handles text only")
+    else None
+
+  /**
+   * Commit `text` to `path` as plain text. `expectSha` is the copy the editor last pushed or read;
+   * if GitHub has another, nothing is written unless `force`. Returns (blob sha, commit sha or
+   * "unchanged").
+   */
+  def pushPlain(path: String, text: String, expectSha: String, force: Boolean): Future[(String, String)] =
+    val t = target
+    if !t.isConfigured then Future.failed(new Exception("Set the repository on the Sync page first"))
+    else if token.isEmpty then Future.failed(new Exception("Add a GitHub token (Contents: write) on the Sync page to push files"))
+    else plainPathError(path) match
+      case Some(err) => Future.failed(new Exception(err))
+      case None =>
+        GitHub.get(t.owner, t.repo, t.branch, path, tokenValue).flatMap { existing =>
+          existing match
+            case Some(f) if f.content == text => Future.successful((f.sha, "unchanged"))
+            case Some(f) if !force && f.sha != expectSha =>
+              Future.failed(new Exception(
+                if expectSha.isEmpty then s"$path already exists in ${t.owner}/${t.repo}: :Gread $path to see it, or :Gwrite! $path to replace it"
+                else s"$path changed on GitHub since you last pushed or read it: :Gread! takes GitHub's copy, :Gwrite! overwrites it"))
+            case _ =>
+              val msg = s"${if existing.isEmpty then "Add" else "Update"} $path (from the FlashVault editor)"
+              GitHub.putFile(t.owner, t.repo, t.branch, path, tokenValue, text, existing.map(_.sha), msg)
+        }
+
+  /** Read a text file from the repository (works without a token for public repositories). */
+  def fetchPlain(path: String): Future[GitHub.RemoteFile] =
+    val t = target
+    if !t.isConfigured then Future.failed(new Exception("Set the repository on the Sync page first"))
+    else plainPathError(path) match
+      case Some(err) => Future.failed(new Exception(err))
+      case None =>
+        GitHub.get(t.owner, t.repo, t.branch, path, tokenValue).flatMap {
+          case Some(f) => Future.successful(f)
+          case None    => Future.failed(new Exception(s"No file $path in ${t.owner}/${t.repo}@${t.branch}"))
+        }
+
+  /** The repository's text files, without vault files, .github or binaries. */
+  def listPlain(): Future[List[String]] =
+    val t = target
+    if !t.isConfigured then Future.failed(new Exception("Set the repository on the Sync page first"))
+    else
+      GitHub.listFiles(t.owner, t.repo, t.branch, tokenValue).map(
+        _.filterNot(p => p.endsWith(".vault.json") || p.startsWith(".github/") || p == ".git" || binaryExt.contains(ext(p))).sorted.take(5000))
+
   /** Save to a file in the desktop app's data folder from now on. */
   def attachFile(name: String): Future[Unit] =
     DesktopApi.remember(id, name)

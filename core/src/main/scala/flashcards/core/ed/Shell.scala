@@ -97,7 +97,7 @@ object Shell:
             else
               ws.map(n => ctx.notes.find((t, _) => t.equalsIgnoreCase(n.stripSuffix(".org"))).map(_._2).toRight(s"cat: $n: no such note"))
                 .foldLeft[Either[String, List[String]]](Right(Nil))((a, b) => a.flatMap(xs => b.map(xs :+ _))).map(_.mkString("\n"))
-          case "ls" => out(ctx.notes.map(_._1 + ".org").sorted)
+          case "ls" => out(ctx.notes.map((t, _) => Ed.fileName(t)).sorted)
           case "echo" => Right(ws.mkString(" "))
           case "help" => Right(help)
           case "tac" => out(ls.reverse)

@@ -113,6 +113,35 @@ object Help:
        §- C-c . inserts today's date as <2026-01-01 Thu>
        §- Markup: *bold* /italic/ =verbatim= ~code~ +strike+ _underline_
        §
+       §* Coding mode (Python, Java, C, C++) and plain-text files
+       §A note whose name ends in a file extension is a file: SPC . hello.py (C-x C-f, :e) makes one.
+       §- .py Python; .java Java; .cpp .cc .h .hpp C++; .c C: colours, smart indentation, checks
+       §- .txt .md .json .csv .sh and other text files: plain text (Markdown gets headings and code colours)
+       §- A new code file starts from a template (a main function, or the class named after a .java file)
+       §- RET indents the new line; between brackets it opens a block. o and O indent too
+       §- TAB indents the line where it belongs; in Python press it again to cycle the valid levels
+       §- S-TAB (M-h, M-<left>) one level out; >> << shift by the language's indent (4 spaces)
+       §- Brackets and quotes come in pairs; typing the closing one steps over it; DEL deletes an empty pair
+       §- In leading spaces DEL goes back one indentation step; } else: case: snap to the right column
+       §- == or = with a motion reindents (gg=G the file); SPC c f or :Format also drops trailing spaces
+       §- gcc, gc{motion}, visual gc, M-;, C-x C-; comment and uncomment (# or //)
+       §- The bracket matching the one at the cursor is highlighted; % (TAB in Vim normal state) jumps to it
+       §- [[ ]] (C-M-a C-M-e) previous and next definition; C-M-h marks one; SPC c j, SPC s i, M-g i jump by name
+       §- gd, M-., SPC c d: the definition of the name under the cursor in this file
+       §- Problems: unbalanced brackets, unterminated strings and comments, Python indentation errors,
+       §  a public Java class in the wrong file. The mode line counts them; ]e [e, M-g n M-g p step through,
+       §  SPC c x, :make, C-c ! l list them (RET jumps)
+       §- The editor checks and indents but does not run or compile code
+       §
+       §* Repository files (plain text on GitHub)
+       §Files are notes, so they are saved encrypted in your vault. To share one as an ordinary file:
+       §- SPC g w, :Gwrite [path], C-x v v commit this file to the repository GitHub sync uses,
+       §  as files/NAME unless you give a path; the first push to a path asks, as GitHub's copy is NOT encrypted
+       §- Pushing again updates it; if it changed on GitHub since, you're told: :Gwrite! overwrites
+       §- SPC g o, :Gread PATH, C-x v f open a repository file (as a new note); SPC g r, :Gread, C-x v u reload this one
+       §- SPC g l, :Gls, C-x v d list the repository's files; RET opens one
+       §- Needs the repository and a token with Contents: write on the Sync page; vault files and .github are off limits
+       §
        §* Deck outlines
        §Switch to a buffer named *outline: Deck* to edit that deck as Org text
        §(the same format as the Outline page). C-x C-s, :w or C-c C-c applies it to your cards.
