@@ -93,5 +93,5 @@ dependencies {
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:2.5.0"))
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core:1.20.0")
 }
